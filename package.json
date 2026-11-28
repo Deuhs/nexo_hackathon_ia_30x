@@ -10,6 +10,7 @@
     "dev": "vite --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:supabase": "node --test tests/integration/supabase-local.test.mjs",
     "build": "tsc --noEmit && vite build",
     "test:e2e": "playwright test",
     "start": "caddy run --config Caddyfile --adapter caddyfile"

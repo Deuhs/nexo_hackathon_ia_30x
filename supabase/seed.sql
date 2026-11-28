@@ -35,3 +35,14 @@ insert into public.commitments(id, company_id, project_id, collaborator_id, conc
    '10000000-0000-0000-0000-000000000030', 'Anticipo', timezone('America/Bogota', now())::date, 300, 'USDC'),
   ('10000000-0000-0000-0000-000000000041', '10000000-0000-0000-0000-000000000010', '10000000-0000-0000-0000-000000000020',
    '10000000-0000-0000-0000-000000000031', 'Saldo final', timezone('America/Bogota', now())::date + 5, 400, 'USDC');
+
+-- These fictional commitments fall after the normal demo cutoff.
+insert into public.commitments(id, company_id, project_id, collaborator_id, concept, due_date, amount, currency, simulation) values
+  ('10000000-0000-0000-0000-000000000042', '10000000-0000-0000-0000-000000000010', '10000000-0000-0000-0000-000000000020',
+   '10000000-0000-0000-0000-000000000030', 'Demo de conciliación · realizado', timezone('America/Bogota', now())::date + 14, 25, 'USDC', 'uncertain'),
+  ('10000000-0000-0000-0000-000000000043', '10000000-0000-0000-0000-000000000010', '10000000-0000-0000-0000-000000000020',
+   '10000000-0000-0000-0000-000000000031', 'Demo de conciliación · fallido', timezone('America/Bogota', now())::date + 14, 25, 'USDC', 'uncertain');
+
+insert into app_private.demo_resolution_schedule (commitment_id, outcome, ready_after) values
+  ('10000000-0000-0000-0000-000000000042','realized', interval '5 seconds'),
+  ('10000000-0000-0000-0000-000000000043','failed', interval '5 seconds');

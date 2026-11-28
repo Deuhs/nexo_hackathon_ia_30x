@@ -5,12 +5,15 @@ import { Card } from '@/components/ui/card'
 import { Panel } from '@/components/panel'
 import { stateLabel, type Operation, type Overview } from '@/lib/model'
 import { formatMoney } from './payments'
+import type { Mutate } from './projects'
 
-export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory }: {
-  data: Overview; route: string; unknown: boolean; onDeposit: () => void; onRefresh?: () => void; focusHistory?: boolean
+export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory, mutate }: {
+  data: Overview; route: string; unknown: boolean; onDeposit: () => void; onRefresh?: () => void; focusHistory?: boolean; mutate?: Mutate
 }) {
   const operation = data.operations.find(item => item.id === route.split('/')[2])
   const [copied, setCopied] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [resolution, setResolution] = useState<{ id: string; text: string } | null>(null)
   const history = useRef<HTMLElement>(null)
   useEffect(() => {
     if (focusHistory) history.current?.scrollIntoView({ block: 'start' })
@@ -20,7 +23,22 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
   }).format(new Date(item.approved_at))
   function close() {
     setCopied('')
+    setResolution(null)
     window.location.hash = '/fondos'
+  }
+  async function checkResult(item: Operation) {
+    if (!mutate || checking || item.state !== 'reconciling') return
+    setChecking(true)
+    setResolution(null)
+    try {
+      const result = await mutate<Operation>('nexo_reconcile', { p_operation_id: item.id })
+      const text = result.state === 'reconciling'
+        ? 'El simulador todavía no confirmó un resultado. El importe sigue protegido.'
+        : 'Resultado confirmado por el simulador: ' + stateLabel[result.state].toLowerCase() + '.'
+      setResolution({ id: item.id, text })
+    } catch (failure) {
+      setResolution({ id: item.id, text: failure instanceof Error ? failure.message : 'No se pudo verificar el resultado.' })
+    } finally { setChecking(false) }
   }
   return <>
     <div className="page-heading"><div><h1>Fondos</h1><p>Consulta saldos de demostración y el resultado de los pagos simulados.</p></div>
@@ -56,6 +74,10 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
           <div><dt>Aprobador</dt><dd>{operation.approved_by}</dd></div>
           <div><dt>Referencia</dt><dd>{operation.reference ?? 'Sin referencia confirmada'}</dd></div>
         </dl>
+        {operation.state === 'reconciling' && mutate && <Button type="button" variant="outline" disabled={checking} onClick={() => void checkResult(operation)}>
+          {checking ? 'Consultando…' : 'Consultar resultado simulado'}
+        </Button>}
+        {resolution?.id === operation.id && <p className="notice" role="status">{resolution.text}</p>}
         {operation.reference && <><Button variant="outline" onClick={async () => {
           try { await navigator.clipboard.writeText(operation.reference!); setCopied('Copiado'); window.setTimeout(() => setCopied(''), 2000) }
           catch { setCopied('No se pudo copiar. Selecciona la referencia para copiarla.') }

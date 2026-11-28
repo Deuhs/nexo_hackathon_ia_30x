@@ -37,6 +37,13 @@ local sigue siendo suficiente `npm run dev`, sin Caddy.
    La revisión muestra **700 USDC en cuenta**, **400 USDC protegidos** y
    **300 USDC libres**. Confirma la simulación y consulta el resultado en
    **Fondos → Movimientos**.
+5. En **Preparar pagos**, prueba «Prepara los pagos de hoy y deja cubiertos los del viernes».
+   El asistente filtra los pendientes y sugiere el corte; un administrador puede
+   ampliarlo con una acción explícita. La instrucción no aprueba ni envía pagos.
+6. Para probar conciliación, elige uno de los dos compromisos **Demo de conciliación**
+   en la lista completa. Confirma la simulación, abre su movimiento y pulsa
+   **Consultar resultado simulado** después de cinco segundos. Un resultado realizado
+   debita una sola vez; un fallo no debita y deja el compromiso pendiente.
 
 Los destinos solo aceptan una terminación ficticia. Confirmar una propuesta no
 contacta a un proveedor. La base local valida el rol y el presupuesto y registra
@@ -49,6 +56,7 @@ consultar Movimientos no reenvía el pago.
 |---|---|
 | `npm run typecheck` | Contratos TypeScript. |
 | `npm test` | Presupuesto, permisos, confirmación repetida y conciliación con las migraciones en PostgreSQL embebido. No necesita Docker. |
+| `npm run test:supabase` | Prueba con Auth y PostgREST locales, dos sesiones simultáneas y datos de verificación descartables. |
 | `npm run build` | Compilación de la aplicación. |
 | `npx playwright install chromium` y `npm run test:e2e` | Navegación, estados, accesibilidad y confirmación en PC y móvil. La prueba de confirmación intercepta las respuestas locales; no conecta con un servicio. Puede usarse Edge instalado con `PLAYWRIGHT_CHANNEL=msedge`. |
 
@@ -56,3 +64,11 @@ Las pruebas de PostgreSQL embebido simulan el contexto de autenticación.
 No sustituyen una prueba de Auth, PostgREST y sesiones concurrentes con
 Supabase local. Si Docker no arranca, usa la demo de solo lectura y deja
 pendiente esa verificación; no reconfigures el proyecto con un servicio remoto.
+
+Para `test:supabase`, usa una **instancia descartable y recién sembrada**. En su
+directorio de trabajo, copia `tests/integration/fixtures.sql` como
+`supabase/seed.verify.sql` y carga ambos archivos de semilla con `supabase db reset
+--sql-paths seed.sql --sql-paths seed.verify.sql`. No ejecutes este reinicio sobre
+una base que quieras conservar. Configura `NEXO_LOCAL_INTEGRATION=disposable`,
+`NEXO_LOCAL_API_URL` con la URL de loopback y `NEXO_LOCAL_PUBLISHABLE_KEY` con su
+clave pública. La prueba cambia únicamente datos ficticios de esa instancia.

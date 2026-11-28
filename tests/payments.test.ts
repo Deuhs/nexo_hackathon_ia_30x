@@ -32,6 +32,11 @@ async function confirm(proposal: Proposal) {
   return result.rows[0]!.operation
 }
 
+async function reconcile(operation: Operation) {
+  const result = await db.query<{ operation: Operation }>('select public.nexo_reconcile($1, $2) as operation', [company, operation.id])
+  return result.rows[0]!.operation
+}
+
 async function change(sql: string) {
   await db.exec('reset role; ' + sql)
   await identity(admin)
@@ -90,6 +95,16 @@ afterEach(async () => { await db?.exec('rollback') })
 afterAll(async () => { await db?.close() })
 
 describe('presupuesto y ejecución simulada de Nexo', () => {
+  it('devuelve el rol de la empresa y no el rol interno de PostgreSQL', async () => {
+    const readRole = async () => (await db.query<{ role: string }>(
+      "select public.nexo_overview($1)->>'role' as role", [company],
+    )).rows[0]!.role
+    expect(await readRole()).toBe('admin')
+    await db.exec('reset role')
+    await identity(editor)
+    expect(await readRole()).toBe('member')
+  })
+
   it('debita 300 y conserva 400 hasta el viernes: quedan 700 en cuenta y 300 libres', async () => {
     const proposal = await prepare()
     expect(proposal.terms).toMatchObject({ eligible: true, protected: '400', balance_after: '700', free_after: '300', shortfall: '0' })
@@ -127,11 +142,53 @@ describe('presupuesto y ejecución simulada de Nexo', () => {
     const proposal = await prepare()
     const result = await confirm(proposal)
     expect(result.state).toBe('reconciling')
+    expect(await reconcile(result)).toEqual(result)
     expect(await confirm(proposal)).toEqual(result)
     expect(await confirm(await prepare())).toEqual(result)
     expect(await counts()).toBe(1)
     const balance = await db.query<{ balance: string }>('select balance::text from public.funds')
     expect(balance.rows[0]!.balance).toMatch(/^1000(?:\.0+)?$/)
+  })
+
+  it('liquida solo una vez al recibir éxito confirmado de la simulación', async () => {
+    await change(`update public.commitments set simulation = 'uncertain' where id = '${payment}';
+      insert into app_private.demo_resolution_schedule values ('${payment}', 'realized', interval '1 minute');`)
+    const proposal = await prepare()
+    const uncertain = await confirm(proposal)
+    expect(await reconcile(uncertain)).toEqual(uncertain)
+    await change(`update public.operations set approved_at = now() - interval '2 minutes' where id = '${uncertain.id}';`)
+    const realized = await reconcile(uncertain)
+    expect(realized).toMatchObject({ id: uncertain.id, state: 'realized', reference: 'DEMO-' + uncertain.id })
+    expect(await reconcile(uncertain)).toEqual(realized)
+    expect(await confirm(proposal)).toEqual(realized)
+    expect(await counts()).toBe(1)
+    expect((await db.query('select trim_scale(balance)::text as balance from public.funds')).rows).toEqual([{ balance: '700' }])
+  })
+
+  it('restaura el compromiso pendiente si el simulador confirma el fallo y no debita', async () => {
+    await change(`update public.commitments set simulation = 'uncertain' where id = '${payment}';
+      insert into app_private.demo_resolution_schedule values ('${payment}', 'failed', interval '0');`)
+    const proposal = await prepare()
+    const uncertain = await confirm(proposal)
+    const failed = await reconcile(uncertain)
+    expect(failed).toMatchObject({ id: uncertain.id, state: 'failed', reference: null })
+    expect(await reconcile(uncertain)).toEqual(failed)
+    expect(await confirm(proposal)).toEqual(failed)
+    expect(await counts()).toBe(1)
+    expect((await db.query('select state from public.commitments where id = $1', [payment])).rows).toEqual([{ state: 'pending' }])
+    expect((await db.query('select trim_scale(balance)::text as balance from public.funds')).rows).toEqual([{ balance: '1000' }])
+  })
+
+  it('no permite al miembro alterar la conciliación de un pago', async () => {
+    await change(`update public.commitments set simulation = 'uncertain' where id = '${payment}';`)
+    const uncertain = await confirm(await prepare())
+    const before = await financialState()
+    await db.exec('savepoint reconcile_auth; reset role;')
+    await identity(editor)
+    await expect(reconcile(uncertain)).rejects.toThrow(/Permiso insuficiente/)
+    await db.exec('rollback to savepoint reconcile_auth; reset role;')
+    await identity(admin)
+    expect(await financialState()).toEqual(before)
   })
 
   it('excluye otros compromisos que vencen después del corte', async () => {

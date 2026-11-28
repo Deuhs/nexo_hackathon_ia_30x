@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { stateLabel, type Operation, type Overview, type Proposal, type Terms } from '@/lib/model'
 import { displayAmount, displayDate } from '@/lib/presentation'
+import { parsePayoutInstruction, type PayoutInstruction } from '@/lib/payout-instruction'
 import type { Mutate } from './projects'
 
 export function formatMoney(amount: string | null, currency: string) {
@@ -81,7 +82,9 @@ function Review({ proposal, operation, mutate, canAdmin, unknown }: {
     </p>}
     {unknown || !canAdmin ? <p className="small-note">{unknown ? 'Vuelve a consultar los datos antes de aprobar.' : 'Solo una sesión de administrador puede confirmar pagos.'}</p> : null}
     {operation?.state === 'reconciling' && <p className="notice warning">Sin confirmación del simulador. No se permite un segundo envío.</p>}
-    {operation?.reference && <a className="inline-link" href={'#/fondos/' + operation.id}>Ver movimiento y comprobante</a>}
+    {operation && <a className="inline-link" href={'#/fondos/' + operation.id}>
+      {operation.reference ? 'Ver movimiento y comprobante' : 'Ver movimiento'}
+    </a>}
     {message && <p className="notice" role="status">{message}</p>}
     <div className="actions">
       {canAdmin && !operation && <AlertDialog open={dialogOpen} onOpenChange={next => { if (!busy) setDialogOpen(next) }}>
@@ -111,6 +114,8 @@ export function Payments({ data, route, mutate, unknown }: { data: Overview; rou
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
   const [onlyToday, setOnlyToday] = useState(false)
+  const [instruction, setInstruction] = useState<PayoutInstruction | null>(null)
+  const suggestedCutoff = instruction?.protectThrough
   const selected = data.proposals.find(proposal => proposal.id === route.split('/')[2])
   const prepareMode = route === '/pagos/preparar'
   async function prepare(id: string) {
@@ -123,6 +128,22 @@ export function Payments({ data, route, mutate, unknown }: { data: Overview; rou
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'No fue posible preparar la propuesta.') }
     finally { setWorking(false) }
   }
+  function interpret(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const text = String(new FormData(event.currentTarget).get('instruction') ?? '')
+    const result = parsePayoutInstruction(text, data.today)
+    setInstruction(result)
+    if (result) setOnlyToday(true)
+    setError(result ? '' : 'Usa una de las instrucciones de ejemplo. El asistente no aprueba ni envía pagos.')
+  }
+  async function protect(date: string) {
+    if (!mutate || working || data.role !== 'admin' || date <= data.company.cutoff) return
+    setWorking(true)
+    setError('')
+    try { await mutate('nexo_set_cutoff', { p_cutoff: date }) }
+    catch (failure) { setError(failure instanceof Error ? failure.message : 'No se pudo actualizar el corte.') }
+    finally { setWorking(false) }
+  }
   if (prepareMode) {
     const candidates = data.commitments.filter(item => item.state === 'pending' && (!onlyToday || item.due_date <= data.today))
     return <>
@@ -132,6 +153,21 @@ export function Payments({ data, route, mutate, unknown }: { data: Overview; rou
         <div><h2>Preparar pagos de hoy</h2><p>Muestra los pendientes que vencen hoy o antes. El corte vigente es {displayDate(data.company.cutoff)}.</p></div>
         <Button variant="outline" aria-pressed={onlyToday} onClick={() => setOnlyToday(!onlyToday)}>{onlyToday ? 'Ver todos' : 'Ver pagos de hoy'}</Button>
       </section>
+      <form className="fields form-surface mb-4" onSubmit={interpret}>
+        <label>Instrucción para el asistente
+          <input name="instruction" maxLength={150} required placeholder="Prepara los pagos de hoy" />
+        </label>
+        <p className="small-note">Ejemplo: «Prepara los pagos de hoy y deja cubiertos los del viernes».</p>
+        <div className="actions"><Button type="submit" variant="outline">Interpretar instrucción</Button></div>
+        {instruction && <p role="status">Pagos a revisar hasta el {displayDate(instruction.dueThrough)}, inclusive.
+          {suggestedCutoff && (data.company.cutoff >= suggestedCutoff
+            ? ' El corte vigente ya incluye el viernes.'
+            : ' Corte sugerido: ' + displayDate(suggestedCutoff) + '.')}</p>}
+        {suggestedCutoff && suggestedCutoff > data.company.cutoff && mutate && data.role === 'admin' &&
+          <div className="actions"><Button type="button" variant="outline" disabled={working} onClick={() => void protect(suggestedCutoff)}>
+            Ampliar el corte al viernes
+          </Button></div>}
+      </form>
       {error && <p role="alert" className="notice error">{error}</p>}
       {!mutate && data.proposals[0] && !unknown && <p className="notice">Vista de solo lectura. <a className="inline-link" href={'#/pagos/' + data.proposals[0].id}>Ver propuesta de ejemplo</a></p>}
       <Card className="surface list-surface">{candidates.length === 0 ? <div className="empty-block">No hay compromisos pendientes para preparar.</div> :

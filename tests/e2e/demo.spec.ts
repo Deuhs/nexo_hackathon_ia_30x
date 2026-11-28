@@ -1,5 +1,20 @@
 import { expect, test } from '@playwright/test'
 
+test('el asistente interpreta hoy y sugiere proteger el viernes sin aprobar', async ({ page }) => {
+  await page.goto('/?demo=read-only#/pagos/preparar')
+  const instruction = page.getByLabel('Instrucción para el asistente')
+  await instruction.fill('Prepará los pagos de hoy y dejá cubiertos los del viernes')
+  await page.getByRole('button', { name: 'Interpretar instrucción' }).click()
+  await expect(page.getByText(/Pagos a revisar hasta el/)).toBeVisible()
+  await expect(page.getByText(/Corte sugerido|corte vigente ya incluye el viernes/)).toBeVisible()
+  await expect(page.getByText('Alicia Mora')).toBeVisible()
+  await expect(page.getByText('Mateo Ruiz')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Ampliar el corte al viernes' })).toHaveCount(0)
+  await instruction.fill('Paga todo ahora')
+  await page.getByRole('button', { name: 'Interpretar instrucción' }).click()
+  await expect(page.getByRole('alert')).toContainText('no aprueba ni envía pagos')
+})
+
 test('revisa una propuesta demo de principio a fin sin poder enviar dinero', async ({ page }) => {
   await page.goto('/?demo=read-only')
   await page.getByRole('link', { name: 'Aprobaciones', exact: true }).click()

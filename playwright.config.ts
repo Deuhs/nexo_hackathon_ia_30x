@@ -7,7 +7,7 @@ export default defineConfig({
   fullyParallel: true,
   use: { baseURL, trace: 'retain-on-failure', channel },
   webServer: {
-    command: 'npm run dev -- --port 5183 --strictPort',
+    command: 'npm run dev -- --port 5183 --strictPort --bypass-lock',
     url: baseURL,
     reuseExistingServer: false,
     env: {
