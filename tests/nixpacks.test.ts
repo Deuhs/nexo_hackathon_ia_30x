@@ -27,9 +27,15 @@ describe('plan de despliegue de Nixpacks', () => {
 
   it('compila y sirve dist en el puerto del contenedor sin usar Vite dev', () => {
     const { phases, start } = readManifest('nixpacks.json')
+    const { scripts } = readManifest('package.json')
+    const caddy = readFileSync(new URL('../Caddyfile', import.meta.url), 'utf8')
     expect(phases.build.dependsOn).toEqual(['install', 'caddy'])
     expect(phases.build.cmds).toEqual(['npm run build'])
     expect(phases.caddy.nixPkgs).toEqual(['caddy'])
-    expect(start.cmd).toBe('exec caddy file-server --root /app/dist --listen ":${PORT:-3000}"')
+    expect(start.cmd).toBe('npm start')
+    expect(scripts.start).toBe('caddy run --config Caddyfile --adapter caddyfile')
+    expect(caddy).toContain(':{$PORT:3000}')
+    expect(caddy).toMatch(/^\s*root \* dist\s*$/m)
+    expect(caddy).toMatch(/^\s*file_server\s*$/m)
   })
 })

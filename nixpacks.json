@@ -21,6 +21,6 @@
     }
   },
   "start": {
-    "cmd": "exec caddy file-server --root /app/dist --listen \":${PORT:-3000}\""
+    "cmd": "npm start"
   }
 }

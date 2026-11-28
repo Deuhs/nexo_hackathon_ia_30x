@@ -12,6 +12,7 @@ Branch: `codex/nexo-mvp`. Delivery: local work-unit commits only (exception-ok w
 - S6: «4 listas y 12 tarjetas» in the supplied Trello board, only after write authorization for this connection. No duplicate objects, invented dates, or unevidenced completion.
 - S7: «Si Supabase local no arranca, mantener la demo navegable y dejar abiertas las tarjetas que dependan de la base. No usar el MCP de belo, pagos reales, servicios remotos, push ni despliegue.»
 - S8: «cambia el proyecto, no voy hacer nada en easypanel». Keep Nixpacks; fix the Node and optional native package installation in the repository, without editing the service.
+- S9: «Missing script: "start"». The repository must support the container running `npm start` without any Easypanel settings change.
 
 ## Tasks
 
@@ -20,7 +21,7 @@ Branch: `codex/nexo-mvp`. Delivery: local work-unit commits only (exception-ok w
 - [ ] T3 · S3, S5 · inline · `19a5d5b`, `ecdc84e`: review, approval, lock, idempotency and reconciliation implemented. Embedded SQL and intercepted browser confirmation verified; live multi-connection test pending. Risk 4 (concurrent confirmations).
 - [x] T4 · S4, S7 · inline · `19a5d5b`, `ecdc84e`: funds, history, local documentation, and 14 Playwright PC/mobile checks including intercepted confirmation and offline.
 - [x] T5 · S6 · inline: [Trello board](https://trello.com/b/KBhLE9dv/nexo-hackathon-ia-30x) populated and read back: four sprint lists, three cards each, five completed and seven left open for local Supabase verification.
-- [ ] T6 · S8 · inline: pin the Nixpacks image and compatible Node runtime, install optional packages from the lockfile, and serve the static build. Risk 5 (build environment). Linux container verification pending.
+- [ ] T6 · S8–S9 · inline: pin the Nixpacks image and compatible Node runtime, install optional packages from the lockfile, and serve the static build through `npm start`. Risk 5 (build environment). Linux container verification pending.
 
 ## Log
 
@@ -61,3 +62,5 @@ Revisé el [tablero de Nexo](https://trello.com/b/KBhLE9dv/nexo-hackathon-ia-30x
 - L7: Trello write completed and read back. All 12 cards contain an outcome, acceptance criteria and observed evidence. No due dates were assigned. Cards that require live Supabase were left open.
 - L8: Easypanel’s build first used Node 18.20.5, then 22.11.0; the second log lacked Rolldown’s Linux native package even though it was in the lockfile. The repository now declares the Nixpacks plan explicitly. No panel or deployment settings were changed.
 - L9: Observed three failing configuration tests before the fix, then three passing. Full Vitest suite (12) and the Windows build passed. An offline npm ci dry run targeting Linux x64 GNU included the locked Rolldown binding (1.3.4). Docker was unavailable; the generated Linux container has not been executed.
+- L10: The container ran `npm start` and reported that the script was missing. The same failure reproduced locally. Nixpacks and npm now share the Caddy production entrypoint.
+- L11: The 12 Vitest checks and build passed. Running `npm start` with checksum-verified Caddy 2.11.7 on Windows returned HTTP 200 for the built homepage and script asset, and 404 for the project manifest. Easypanel/Linux startup was not exercised.

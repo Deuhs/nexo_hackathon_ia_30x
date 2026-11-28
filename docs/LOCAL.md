@@ -20,9 +20,10 @@ revisar una propuesta de ejemplo sin iniciar sesión.
 
 `nixpacks.json` fija la imagen de construcción, Node 24.22.3 y Caddy.
 El build instala desde el lockfile e incluye las dependencias opcionales de
-Linux que necesita Vite. Caddy sirve solo `dist/` en `PORT` (3000 si no está
-definido). No se necesita cambiar de builder ni activar Supabase para publicar
-la demo de solo lectura.
+Linux que necesita Vite. En el contenedor, `npm start` inicia Caddy y sirve solo
+`dist/` en `PORT` (3000 si no está definido). No se necesita cambiar de builder
+ni activar Supabase para publicar la demo de solo lectura. Para desarrollar en
+local sigue siendo suficiente `npm run dev`, sin Caddy.
 
 ## Probar el flujo con Supabase local
 
