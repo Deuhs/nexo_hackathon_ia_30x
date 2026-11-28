@@ -1,0 +1,156 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import { PGlite } from '@electric-sql/pglite'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+
+const admin = '00000000-0000-0000-0000-000000000001'
+const editor = '00000000-0000-0000-0000-000000000002'
+const outsider = '00000000-0000-0000-0000-000000000003'
+const company = '00000000-0000-0000-0000-000000000010'
+const project = '00000000-0000-0000-0000-000000000020'
+const person = '00000000-0000-0000-0000-000000000030'
+const payment = '00000000-0000-0000-0000-000000000040'
+const protectedPayment = '00000000-0000-0000-0000-000000000041'
+
+type Proposal = { id: string; state: string; terms: {
+  balance: string; protected: string; balance_after: string; free_after: string; shortfall: string; eligible: boolean
+} }
+type Operation = { id: string; state: string; reference?: string }
+let db: PGlite
+
+async function identity(user: string) {
+  await db.exec('set local role authenticated')
+  await db.query("select set_config('request.jwt.claim.sub', $1, true)", [user])
+}
+
+async function prepare() {
+  const result = await db.query<{ proposal: Proposal }>('select public.nexo_prepare($1, $2) as proposal', [company, payment])
+  return result.rows[0]!.proposal
+}
+
+async function confirm(proposal: Proposal) {
+  const result = await db.query<{ operation: Operation }>('select public.nexo_confirm($1, $2) as operation', [company, proposal.id])
+  return result.rows[0]!.operation
+}
+
+async function change(sql: string) {
+  await db.exec('reset role; ' + sql)
+  await identity(admin)
+}
+
+async function counts() {
+  const result = await db.query<{ count: number }>('select count(*)::integer as count from public.operations')
+  return result.rows[0]!.count
+}
+
+async function financialState() {
+  const result = await db.query<{ snapshot: unknown }>(`
+    select jsonb_build_object(
+      'funds', (select jsonb_agg(to_jsonb(f) order by f.currency) from public.funds f),
+      'commitments', (select jsonb_agg(to_jsonb(c) order by c.id) from public.commitments c),
+      'operations', (select jsonb_agg(to_jsonb(o) order by o.id) from public.operations o)
+    ) as snapshot
+  `)
+  return result.rows[0]!.snapshot
+}
+
+beforeAll(async () => {
+  db = new PGlite()
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    create schema auth;
+    create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
+    grant usage on schema auth to authenticated, anon;
+  `)
+  const dir = new URL('../supabase/migrations/', import.meta.url)
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.sql')).sort()) {
+    await db.exec(readFileSync(new URL(file, dir), 'utf8'))
+  }
+}, 20_000)
+
+beforeEach(async () => {
+  await db.exec(`
+    begin;
+    insert into auth.users values ('${admin}'),('${editor}'),('${outsider}');
+    insert into public.companies (id, name, time_zone, cutoff) values ('${company}', 'Prueba', 'America/Bogota', '2026-11-27');
+    insert into public.company_members (company_id, user_id, role) values ('${company}', '${admin}', 'admin'), ('${company}', '${editor}', 'member');
+    insert into public.projects (id, company_id, name, kind) values ('${project}', '${company}', 'Proyecto', 'project');
+    insert into public.collaborators (id, company_id, name, country, currency, destination) values ('${person}', '${company}', 'Persona demo', 'CO', 'USDC', 'Demo ••42');
+    insert into public.funds (company_id, currency, balance) values ('${company}', 'USDC', 1000);
+    insert into public.commitments (id, company_id, project_id, collaborator_id, concept, due_date, amount, currency) values
+      ('${payment}', '${company}', '${project}', '${person}', 'Anticipo', '2026-11-25', 300, 'USDC'),
+      ('${protectedPayment}', '${company}', '${project}', '${person}', 'Saldo final', '2026-11-27', 400, 'USDC');
+  `)
+  await identity(admin)
+})
+afterEach(async () => { await db?.exec('rollback') })
+afterAll(async () => { await db?.close() })
+
+describe('presupuesto y ejecución simulada de Nexo', () => {
+  it('debita 300 y conserva 400 hasta el viernes: quedan 700 en cuenta y 300 libres', async () => {
+    const proposal = await prepare()
+    expect(proposal.terms).toMatchObject({ eligible: true, protected: '400', balance_after: '700', free_after: '300', shortfall: '0' })
+    expect((await confirm(proposal)).state).toBe('realized')
+    expect(await counts()).toBe(1)
+  })
+
+  it('bloquea 650 y explica un faltante de 50 sin registrar operación', async () => {
+    await change(`update public.commitments set amount = 650 where id = '${payment}';`)
+    const proposal = await prepare()
+    expect(proposal.terms).toMatchObject({ balance: '1000', eligible: false, balance_after: '350', free_after: '-50', shortfall: '50' })
+    const before = await financialState()
+    expect((await confirm(proposal)).state).toBe('blocked')
+    expect(await financialState()).toEqual(before)
+  })
+
+  it('devuelve la misma operación tras una doble confirmación', async () => {
+    const proposal = await prepare()
+    const first = await confirm(proposal)
+    expect(first).toMatchObject({ state: 'realized', reference: expect.stringMatching(/^DEMO-/) })
+    expect(await confirm(proposal)).toEqual(first)
+    expect(await counts()).toBe(1)
+  })
+
+  it('rechaza la confirmación si las reservas ya no están cubiertas', async () => {
+    const proposal = await prepare()
+    await change(`update public.funds set balance = 600 where company_id = '${company}';`)
+    const before = await financialState()
+    expect((await confirm(proposal)).state).toBe('stale')
+    expect(await financialState()).toEqual(before)
+  })
+
+  it('no reenvía ni duplica un pago en conciliación aunque se prepare otra propuesta', async () => {
+    await change(`update public.commitments set simulation = 'uncertain' where id = '${payment}';`)
+    const proposal = await prepare()
+    const result = await confirm(proposal)
+    expect(result.state).toBe('reconciling')
+    expect(await confirm(proposal)).toEqual(result)
+    expect(await confirm(await prepare())).toEqual(result)
+    expect(await counts()).toBe(1)
+    const balance = await db.query<{ balance: string }>('select balance::text from public.funds')
+    expect(balance.rows[0]!.balance).toMatch(/^1000(?:\.0+)?$/)
+  })
+
+  it('excluye otros compromisos que vencen después del corte', async () => {
+    await change(`update public.commitments set due_date = '2026-11-28' where id = '${protectedPayment}';`)
+    expect((await prepare()).terms).toMatchObject({ protected: '0', free_after: '700' })
+  })
+
+  it('no permite a un miembro confirmar y no expone datos a otra empresa', async () => {
+    const proposal = await prepare()
+    const before = await financialState()
+    await db.exec('savepoint auth_check; reset role;')
+    await identity(editor)
+    await expect(confirm(proposal)).rejects.toThrow(/Permiso insuficiente/)
+    await db.exec('rollback to savepoint auth_check; reset role;')
+    await identity(outsider)
+    expect((await db.query('select id from public.commitments')).rows).toEqual([])
+    expect(await counts()).toBe(0)
+    await db.exec('reset role')
+    await identity(admin)
+    expect(await financialState()).toEqual(before)
+  })
+})
