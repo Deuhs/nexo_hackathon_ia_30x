@@ -1,0 +1,69 @@
+import { expect, test } from '@playwright/test'
+import { demo, type Operation, type Overview } from '../../src/lib/model'
+
+test('confirma por teclado y solo muestra Realizado después de la respuesta simulada', async ({ page }) => {
+  const user = { id: 'admin-browser-fixture', aud: 'authenticated', role: 'authenticated', email: 'admin@nexo.example', created_at: '2026-11-27T00:00:00Z' }
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const expiry = Math.floor(Date.now() / 1000) + 3600
+  const accessToken = [encode({ alg: 'HS256', typ: 'JWT' }), encode({ sub: user.id, role: user.role, exp: expiry }), 'fixture'].join('.')
+  const proposal = demo.proposals[0]!
+  let operation: Operation | undefined
+  let confirmCalls = 0
+  let releaseResponse: () => void = () => {}
+  const responseGate = new Promise<void>(resolve => { releaseResponse = resolve })
+  const responseHeaders = {
+    'access-control-allow-origin': 'http://127.0.0.1:5183',
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'apikey,authorization,x-client-info,content-type,prefer,accept,accept-profile,content-profile,x-supabase-api-version',
+  }
+  await page.route('http://127.0.0.1:54321/**', async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: responseHeaders })
+    let json: unknown
+    if (path === '/auth/v1/token') json = {
+      access_token: accessToken, refresh_token: 'browser-fixture', token_type: 'bearer', expires_in: 3600, expires_at: expiry, user,
+    }
+    else if (path === '/rest/v1/companies') json = [{ id: demo.company.id }]
+    else if (path === '/rest/v1/rpc/nexo_overview') {
+      json = { ...demo, role: 'admin', operations: operation ? [operation] : [] } satisfies Overview
+    } else if (path === '/rest/v1/rpc/nexo_confirm') {
+      expect(request.postDataJSON()).toEqual({ p_company_id: demo.company.id, p_proposal_id: proposal.id })
+      confirmCalls++
+      await responseGate
+      operation = {
+        id: 'browser-operation', proposal_id: proposal.id, commitment_id: proposal.commitment_id,
+        approved_by: user.id, approved_at: new Date().toISOString(), state: 'realized', reference: 'DEMO-BROWSER',
+        terms: proposal.terms,
+      }
+      json = operation
+    } else return route.fulfill({ status: 404, headers: responseHeaders, json: { message: 'Unknown test route' } })
+    return route.fulfill({ headers: responseHeaders, json })
+  })
+  await page.goto('/')
+  await page.getByRole('textbox', { name: 'Correo electrónico' }).fill(user.email)
+  await page.getByLabel('Contraseña').fill('browser-fixture')
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click()
+  await expect(page.getByRole('heading', { name: 'Inicio' })).toBeVisible()
+  await page.getByRole('link', { name: 'Aprobaciones', exact: true }).click()
+  await page.getByRole('link', { name: 'Alicia Mora' }).click()
+  const approve = page.getByRole('button', { name: 'Aprobar pago' })
+  await approve.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('alertdialog', { name: 'Confirmar pago simulado' })
+  try {
+    await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(dialog.getByRole('button', { name: 'Confirmar pago' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(dialog.getByRole('button', { name: 'Revalidando…' })).toBeDisabled()
+    await expect(page.getByText('Realizado', { exact: true })).toHaveCount(0)
+    await expect.poll(() => confirmCalls).toBe(1)
+  } finally {
+    releaseResponse()
+  }
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('Realizado', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Ver movimiento y comprobante' }).click()
+  await expect(page.getByRole('dialog', { name: 'Detalle de movimiento' }).getByText('DEMO-BROWSER', { exact: true })).toBeVisible()
+})

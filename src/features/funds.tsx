@@ -1,0 +1,67 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowDownToLine, ArrowUpRight, FileCheck, Wallet } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Panel } from '@/components/panel'
+import { stateLabel, type Operation, type Overview } from '@/lib/model'
+import { formatMoney } from './payments'
+
+export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory }: {
+  data: Overview; route: string; unknown: boolean; onDeposit: () => void; onRefresh?: () => void; focusHistory?: boolean
+}) {
+  const operation = data.operations.find(item => item.id === route.split('/')[2])
+  const [copied, setCopied] = useState('')
+  const history = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (focusHistory) history.current?.scrollIntoView({ block: 'start' })
+  }, [focusHistory])
+  const date = (item: Operation) => new Intl.DateTimeFormat('es', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: data.company.time_zone,
+  }).format(new Date(item.approved_at))
+  function close() {
+    setCopied('')
+    window.location.hash = '/fondos'
+  }
+  return <>
+    <div className="page-heading"><div><h1>Fondos</h1><p>Consulta saldos de demostración y el resultado de los pagos simulados.</p></div>
+      <Button onClick={onDeposit}><ArrowDownToLine aria-hidden="true" /> Recargar</Button></div>
+    <div className="home-top">
+      <Card className="surface">
+        <h2 className="section-heading"><span className="record-link"><Wallet size={19} aria-hidden="true" /> Saldo por moneda</span></h2>
+        {data.funds.length === 0 ? <p className="notice">No hay un saldo verificable.</p> : data.funds.map(fund =>
+          <dl key={fund.currency} className="terms-list">
+            <div><dt>Saldo en cuenta</dt><dd>{formatMoney(unknown ? null : fund.balance, fund.currency)}</dd></div>
+            <div><dt>Compromisos protegidos</dt><dd>{formatMoney(unknown ? null : fund.reserved, fund.currency)}</dd></div>
+            <div><dt>Saldo libre</dt><dd>{formatMoney(unknown ? null : fund.free, fund.currency)}</dd></div>
+          </dl>)}
+      </Card>
+      <Card className="surface"><h2>Rendimiento</h2><p>Sin estimación. No hay una tasa verificable en la demostración.</p></Card>
+    </div>
+    <section ref={history} className="history-block" aria-labelledby="history-title">
+      <div className="section-heading"><h2 id="history-title">Movimientos</h2>{onRefresh && <Button variant="outline" onClick={onRefresh}>Actualizar</Button>}</div>
+      <Card className="surface list-surface">{data.operations.length === 0
+        ? <div className="empty-block"><strong>Todavía no hay movimientos.</strong><p>Los resultados de las aprobaciones aparecerán aquí.</p><a href="#/pagos">Ver aprobaciones</a></div>
+        : <ul className="line-items">{data.operations.map(item => <li key={item.id}>
+          <span><a className="record-link" href={'#/fondos/' + item.id}><ArrowUpRight size={16} aria-hidden="true" />{item.terms.recipient}</a><small>{date(item)}</small></span>
+          <span className="line-right"><strong>{formatMoney(item.terms.debit, item.terms.currency)}</strong><small>{stateLabel[item.state]}</small></span>
+        </li>)}</ul>}</Card>
+    </section>
+    <Panel title="Detalle de movimiento" description="Este registro corresponde a una simulación." open={!!operation} onClose={close}>
+      {operation && <>
+        <dl className="terms-list">
+          <div><dt>Estado</dt><dd>{stateLabel[operation.state]}</dd></div>
+          <div><dt>Destinatario</dt><dd>{operation.terms.recipient}</dd></div>
+          <div><dt>Importe</dt><dd>{formatMoney(operation.terms.debit, operation.terms.currency)}</dd></div>
+          <div><dt>Fecha</dt><dd>{date(operation)}</dd></div>
+          <div><dt>Aprobador</dt><dd>{operation.approved_by}</dd></div>
+          <div><dt>Referencia</dt><dd>{operation.reference ?? 'Sin referencia confirmada'}</dd></div>
+        </dl>
+        {operation.reference && <><Button variant="outline" onClick={async () => {
+          try { await navigator.clipboard.writeText(operation.reference!); setCopied('Copiado'); window.setTimeout(() => setCopied(''), 2000) }
+          catch { setCopied('No se pudo copiar. Selecciona la referencia para copiarla.') }
+        }}><FileCheck aria-hidden="true" /> Copiar referencia del comprobante demo</Button>
+          <p className="small-note" role="status">{copied}</p></>}
+      </>}
+    </Panel>
+  </>
+}

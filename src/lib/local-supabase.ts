@@ -1,0 +1,50 @@
+import { createClient } from '@supabase/supabase-js'
+import type { Overview } from './model'
+
+function clientSettings() {
+  const raw = import.meta.env.VITE_SUPABASE_URL
+  const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+  if (!raw && !key) return null
+  if (!raw || !key) throw new Error('Completa la URL local y la clave pública de Supabase, o inicia sin configuración.')
+  const url = new URL(raw)
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
+    !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
+    throw new Error('Nexo solo admite una instancia local de Supabase.')
+  }
+  let isPublic = key.startsWith('sb_publishable_')
+  if (!isPublic) {
+    try {
+      const payload = key.split('.')[1]
+      isPublic = !!payload && JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))).role === 'anon'
+    } catch { isPublic = false }
+  }
+  if (!isPublic) throw new Error('Usa solo la clave pública o anon de la instancia local.')
+  return { url: url.origin, key }
+}
+
+function createLocalBackend() {
+  const settings = clientSettings()
+  if (!settings) return null
+  const client = createClient(settings.url, settings.key, { auth: { storageKey: 'nexo-local-session' } })
+  async function call<T>(name: string, args: Record<string, unknown>): Promise<T> {
+    const { data, error } = await client.rpc(name, args)
+    if (error) throw new Error(error.code === '42501' ? 'No tienes permiso para esta acción.' : error.message)
+    return data as T
+  }
+  async function overview(companyId?: string) {
+    let id = companyId
+    if (!id) {
+      const { data, error } = await client.from('companies').select('id').order('name').limit(1).maybeSingle()
+      if (error) throw new Error(error.message)
+      if (!data) throw new Error('La sesión no tiene una empresa de demostración.')
+      id = data.id as string
+    }
+    return call<Overview>('nexo_overview', { p_company_id: id })
+  }
+  return { auth: client.auth, overview, call }
+}
+let cachedBackend: ReturnType<typeof createLocalBackend>
+export function connectLocal() {
+  return cachedBackend ??= createLocalBackend()
+}
+export type LocalBackend = NonNullable<ReturnType<typeof connectLocal>>
