@@ -3,6 +3,8 @@
 Nexo es una demostración de compromisos y pagos simulados. No recibe depósitos, no
 envía dinero, no llama a proveedores de IA y no se conecta a belo.
 
+Para desarrollo usa Node 22.12 o posterior de la rama 22, o Node 24.
+
 ## Abrir la demo
 
 ```sh
@@ -13,6 +15,14 @@ npm run dev
 Abre la URL local que imprime Vite. Sin un archivo `.env.local` la aplicación
 usa datos ficticios de solo lectura: puedes recorrer las cuatro vistas y
 revisar una propuesta de ejemplo sin iniciar sesión.
+
+## Construir la demo con Nixpacks
+
+`nixpacks.json` fija la imagen de construcción, Node 24.22.3 y Caddy.
+El build instala desde el lockfile e incluye las dependencias opcionales de
+Linux que necesita Vite. Caddy sirve solo `dist/` en `PORT` (3000 si no está
+definido). No se necesita cambiar de builder ni activar Supabase para publicar
+la demo de solo lectura.
 
 ## Probar el flujo con Supabase local
 

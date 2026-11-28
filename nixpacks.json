@@ -1,0 +1,26 @@
+{
+  "buildImage": "ghcr.io/railwayapp/nixpacks:ubuntu-1792454791@sha256:60a561ab47e6bb4bdc6aba3bfb92a467bd4e4381f31ff471f50133d77464f3af",
+  "phases": {
+    "setup": {
+      "nixPkgs": ["nodejs_24"],
+      "nixpkgsArchive": "2ced669bc364aaadc953d5891c0d3edb6f521a00"
+    },
+    "install": {
+      "dependsOn": ["setup"],
+      "cmds": ["node --version", "npm ci --include=dev --include=optional"]
+    },
+    "caddy": {
+      "dependsOn": ["setup"],
+      "nixPkgs": ["caddy"],
+      "nixpkgsArchive": "2ced669bc364aaadc953d5891c0d3edb6f521a00",
+      "cmds": []
+    },
+    "build": {
+      "dependsOn": ["install", "caddy"],
+      "cmds": ["npm run build"]
+    }
+  },
+  "start": {
+    "cmd": "exec caddy file-server --root /app/dist --listen \":${PORT:-3000}\""
+  }
+}
