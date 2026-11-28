@@ -18,7 +18,7 @@ Branch: `codex/nexo-mvp`. Delivery: local work-unit commits only (exception-ok w
 - [ ] T2 · S2, S5 · inline · `19a5d5b`, `ecdc84e`: projects, collaborators, Auth binding and SQL implemented. Embedded PostgreSQL verified; live local Auth/PostgREST pending. Risk 2 (authorization).
 - [ ] T3 · S3, S5 · inline · `19a5d5b`, `ecdc84e`: review, approval, lock, idempotency and reconciliation implemented. Embedded SQL and intercepted browser confirmation verified; live multi-connection test pending. Risk 4 (concurrent confirmations).
 - [x] T4 · S4, S7 · inline · `19a5d5b`, `ecdc84e`: funds, history, local documentation, and 14 Playwright PC/mobile checks including intercepted confirmation and offline.
-- [ ] T5 · S6 · inline: populate Trello and track evidence, pending connection write authorization.
+- [x] T5 · S6 · inline: [Trello board](https://trello.com/b/KBhLE9dv/nexo-hackathon-ia-30x) populated and read back: four sprint lists, three cards each, five completed and seven left open for local Supabase verification.
 
 ## Log
 
@@ -56,3 +56,4 @@ Revisé el [tablero de Nexo](https://trello.com/b/KBhLE9dv/nexo-hackathon-ia-30x
 - L4: SQL-first RED was observed (7 failures on missing companies). GREEN: all 7 finance tests, including unchanged financial state on rejected operations. The independent verifier confirmed the probes and the company-lock order, but not concurrent real DB sessions.
 - L5: Final browser verification: 14 passed on PC and mobile emulation. Both simulated administrator confirmation checks intercept loopback API responses; neither touches a local or remote account. The local CLI was configured but Docker did not respond.
 - L6: Independent visual correction verified 48px touch targets and found the assistant action reachable above the dock at the captured scroll position. Playwright measured width from 320 to 1440px. Local work-unit commits recorded without staging the existing README or design work.
+- L7: Trello write completed and read back. All 12 cards contain an outcome, acceptance criteria and observed evidence. No due dates were assigned. Cards that require live Supabase were left open.
