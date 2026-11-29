@@ -27,3 +27,33 @@ test('identifica carga y vacío sin simular un saldo en carga', async ({ page })
   await page.goto('/?demo=empty')
   await expect(page.getByText('No hay vencimientos pendientes.')).toBeVisible()
 })
+
+test('el menú lleva al recorrido de prueba y marca la vista activa', async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name === 'Móvil'
+  if (mobile) await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto('/?demo=read-only#/fondos')
+  const menu = page.getByRole('navigation', { name: mobile ? 'Accesos de demostración' : 'Navegación principal' })
+  const link = menu.getByRole('link', { name: 'Recorrido de prueba', exact: true })
+  await expect(link).toBeVisible({ timeout: 3500 })
+  await expect(link).not.toHaveAttribute('aria-current', 'page')
+  if (mobile) {
+    await expect(page.getByRole('navigation', { name: 'Navegación móvil' }).getByRole('link')).toHaveCount(5)
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+    await link.click()
+  } else {
+    await link.focus()
+    await page.keyboard.press('Enter')
+  }
+  await expect(page.getByRole('heading', { level: 1, name: 'Recorrido de prueba' })).toBeVisible()
+  await expect(link).toHaveAttribute('aria-current', 'page')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth))
+  await page.getByRole('link', { name: 'Volver a Inicio' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Inicio' })).toBeVisible()
+  await expect(link).not.toHaveAttribute('aria-current', 'page')
+
+  await page.goto('/#/fondos')
+  await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible()
+  await link.click()
+  await expect(page).toHaveURL(/\?demo=read-only#\/demo$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Recorrido de prueba' })).toBeVisible()
+})

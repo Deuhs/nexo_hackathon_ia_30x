@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Bell, CircleHelp, FolderOpen, House, Layers2, ListChecks, Moon, Plus, Sun, Wallet } from 'lucide-react'
+import { Bell, CircleHelp, FlaskConical, FolderOpen, House, Layers2, ListChecks, Moon, Plus, Sun, Wallet } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 const destinations = [
@@ -8,6 +8,7 @@ const destinations = [
   { route: '/proyectos', title: 'Proyectos', Icon: FolderOpen },
   { route: '/pagos', title: 'Pagos', Icon: ListChecks },
 ] as const
+const demoDestination = { route: '/demo', title: 'Recorrido de prueba', Icon: FlaskConical } as const
 
 export function useRoute() {
   const read = () => window.location.hash.slice(1) || '/'
@@ -36,18 +37,20 @@ function currentTheme(): 'light' | 'dark' {
     ? saved : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
-function Destination({ item, route }: { item: typeof destinations[number]; route: string }) {
+function Destination({ item, route, href = '#' + item.route }: {
+  item: typeof destinations[number] | typeof demoDestination; route: string; href?: string
+}) {
   const { Icon, title } = item
   const active = item.route === '/' ? route === '/' : route.startsWith(item.route)
   return (
-    <a className="nav-item" href={'#' + item.route} aria-current={active ? 'page' : undefined}>
+    <a className="nav-item" href={href} aria-current={active ? 'page' : undefined}>
       <Icon aria-hidden="true" size={19} strokeWidth={1.8} /><span>{title}</span>
     </a>
   )
 }
 
-export function Shell({ route, children, onHelp, companyName = 'Estudio Norte' }: {
-  route: string; children: ReactNode; onHelp: () => void; companyName?: string
+export function Shell({ route, children, onHelp, demoHref, companyName = 'Estudio Norte' }: {
+  route: string; children: ReactNode; onHelp: () => void; demoHref: string; companyName?: string
 }) {
   const [theme, setTheme] = useState(currentTheme)
   const showDock = destinations.some((item) => item.route === route)
@@ -73,6 +76,7 @@ export function Shell({ route, children, onHelp, companyName = 'Estudio Norte' }
         <a className="brand" href="#/"><span className="brand-mark"><Layers2 size={22} aria-hidden="true" /></span><span>Nexo</span></a>
         <nav aria-label="Navegación principal">
           {destinations.map((item) => <Destination key={item.route} item={item} route={route} />)}
+          <Destination item={demoDestination} route={route} href={demoHref} />
         </nav>
         <a className="nav-item prepare-link" href="#/pagos/preparar"><Plus size={19} aria-hidden="true" /><span>Preparar pagos</span></a>
         <div className="sidebar-footer"><span className="tag">Modo demo</span><small>No se mueve dinero real.</small></div>
@@ -88,6 +92,9 @@ export function Shell({ route, children, onHelp, companyName = 'Estudio Norte' }
             <a className="toolbar-link" aria-label="Avisos de pagos" href="#/pagos"><Bell size={18} aria-hidden="true" /></a>
           </div>
         </header>
+        <nav className="mobile-demo-nav" aria-label="Accesos de demostración">
+          <Destination item={demoDestination} route={route} href={demoHref} />
+        </nav>
         <main id="main-content" tabIndex={-1}>{children}</main>
       </div>
       {showDock && <nav className="dock" aria-label="Navegación móvil">

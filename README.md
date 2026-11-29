@@ -7,7 +7,7 @@ Nexo ayuda a empresas a organizar pagos a freelancers por proyecto o período y 
 ## Ver el MVP
 
 1. Ejecute `npm ci` y `npm run dev`.
-2. En **Inicio**, abra **Ver recorrido de prueba**. También puede entrar directamente en `/?demo=read-only#/demo`: no pide cuenta, Docker ni claves.
+2. Abra **Recorrido de prueba** en el menú lateral de escritorio o debajo de la cabecera en móvil. También puede entrar directamente en `/?demo=read-only#/demo`: no pide cuenta, Docker ni claves.
 3. Pruebe un débito de 300 USDC, el faltante con 650 USDC o una conversión ficticia a COP. El recorrido permite vencer la cotización y seguir la misma referencia hasta un resultado simulado. No guarda los ejemplos ni llama a belo o Supabase.
 
 Para probar el flujo persistente con autenticación, roles y proyectos, use [Supabase local](docs/LOCAL.md). La [lectura opcional de belo y el registro cifrado de prueba](docs/BELO_READ.md) son independientes del recorrido sin conexión.

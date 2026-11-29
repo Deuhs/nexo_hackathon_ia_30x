@@ -79,6 +79,7 @@ h2 { font-size: 17px; line-height: 24px; letter-spacing: -.018em; font-weight: 6
 .company small { display: block; font-size: 12px; line-height: 16px; }
 .company-avatar { width: 36px; height: 36px; border-radius: 10px; background: var(--accent); color: var(--accent-foreground); font-size: 14px; font-weight: 700; }
 .toolbar-link { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; }
+.mobile-demo-nav { display: none; }
 main { min-width: 0; padding: 32px; }
 main:focus { outline: none; }
 .skip-link { position: fixed; z-index: 50; top: 8px; left: 8px; padding: 12px; background: var(--primary); color: var(--primary-foreground); transform: translateY(-160%); }
@@ -194,6 +195,7 @@ main:focus { outline: none; }
   .shell { display: block; }
   .sidebar { display: none; }
   .topbar { min-height: 64px; padding-inline: 16px; }
+  .mobile-demo-nav { display: flex; padding: 4px 16px; border-bottom: 1px solid var(--border); }
   main { padding: 20px 16px max(24px, env(safe-area-inset-bottom)); }
   .shell-with-dock main { padding-bottom: calc(98px + env(safe-area-inset-bottom)); }
   h1 { font-size: 24px; line-height: 32px; }

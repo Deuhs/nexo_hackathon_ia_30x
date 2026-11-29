@@ -146,7 +146,8 @@ export function App() {
   const openDeposit = () => setPanel('deposit')
   const view = route.split('#')[0] ?? '/'
   return (
-    <Shell route={view} companyName={data?.company.name} onHelp={() => setPanel('help')}>
+    <Shell route={view} companyName={data?.company.name} onHelp={() => setPanel('help')}
+      demoHref={data ? '#/demo' : '/?demo=read-only#/demo'}>
       {unknown && <div role="status" className="notice warning connection-banner">
         <div><strong>{offline ? 'Sin conexión' : 'Los saldos no se pudieron verificar'}</strong>
           <p>{updatedAt ? 'Última consulta: ' + new Intl.DateTimeFormat('es', {
