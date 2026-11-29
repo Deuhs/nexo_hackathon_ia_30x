@@ -38,7 +38,9 @@ export function BeloFunding({ companyId, canDeposit, read, today, cutoff }: {
     <Card className="surface">
       <h2 id="belo-funding-heading">Cuenta de belo</h2>
       <p className="small-note">Consulta de solo lectura. Estos saldos no se usan en el presupuesto simulado.</p>
-      <Button type="button" variant="outline" disabled={busy} onClick={() => void load()}>Consultar belo</Button>
+      <Button type="button" variant="outline" disabled={busy} onClick={() => void load()}>
+        Consultar belo
+      </Button>
       {busy && <p role="status">Consultando…</p>}
       {error && <p role="alert">No disponible</p>}
       {balances?.length === 0 && <p>No hay saldos informados por belo.</p>}

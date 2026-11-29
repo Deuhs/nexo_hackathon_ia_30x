@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { ArrowDownToLine, ArrowUpRight, FileCheck, Wallet } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -8,6 +8,7 @@ import { formatMoney } from './payments'
 import type { Mutate } from './projects'
 import type { LocalBackend } from '@/lib/local-supabase'
 import { BeloFunding } from './belo-funding'
+import  PanelTypesOfMoney from '@/components/panelTypesOfMoney'
 
 export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory, mutate, readBelo }: {
   data: Overview; route: string; unknown: boolean; onDeposit: () => void; onRefresh?: () => void; focusHistory?: boolean; mutate?: Mutate
@@ -23,6 +24,14 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
   const baseCurrency = data.company.base_currency ?? ''
   const selectedCurrency = currencyChoice ?? baseCurrency
   const history = useRef<HTMLElement>(null)
+
+  const [comparisonOpen, setComparisonOpen] = useState(false)
+
+function openComparison(event: MouseEvent<HTMLAnchorElement>) {
+  event.preventDefault()
+  setComparisonOpen(true)
+}
+
   useEffect(() => {
     if (focusHistory) history.current?.scrollIntoView({ block: 'start' })
   }, [focusHistory])
@@ -97,8 +106,8 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
         <p className="small-note">Calculado sobre tu saldo libre (300 USDC).</p>
         <div className="notice" style={{ borderColor:"#2dfbb3"}}>
           <strong>¿Quieres ganar más?</strong>
-          <p>Con USDT o EUR podrías obtener hasta un 7.2% anual en esta misma categoría.</p>
-          <a href="#/fondos" onClick={onDeposit}>Ver comparación →</a> 
+          <p>Con <strong style={{ color: "#2dfbb3" }}>USDT</strong> o <strong style={{ color: "#2dfbb3" }}>EUR</strong> podrías obtener hasta un <strong style={{ color: "#2dfbb3" }}>7.2% anual</strong> en esta misma categoría.</p>
+          <a href="#comparativa-monedas" onClick={openComparison} aria-haspopup="dialog">Ver comparación →</a> 
           {/* <Button onClick={onDeposit}>Ver comparación →</Button> */}
         </div>
       </Card>
@@ -135,6 +144,13 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
         }}><FileCheck aria-hidden="true" /> Copiar referencia del comprobante demo</Button>
           <p className="small-note" role="status">{copied}</p></>}
       </>}
+    </Panel>
+    <Panel
+      title=""
+      description=""
+      open={comparisonOpen}
+      onClose={() => setComparisonOpen(false)}>
+      <PanelTypesOfMoney />
     </Panel>
   </>
 }
