@@ -28,9 +28,11 @@ local sigue siendo suficiente `npm run dev`, sin Caddy.
 ## Probar el flujo con Supabase local
 
 1. Inicia Docker y ejecuta `npx supabase start` desde este repositorio.
-2. Copia [`.env.example`](../.env.example) como `.env.local`. Usa la URL de
-   loopback y la clave **pública** (Publishable o anon) que muestra
-   `npx supabase status`. No uses una clave privilegiada.
+2. Nexo usa la API `http://127.0.0.1:55421` y PostgreSQL en el puerto `55422`,
+   para convivir con otros proyectos que usan los puertos predeterminados.
+   Copia [`.env.example`](../.env.example) como `.env.local` o actualiza la URL
+   si ya tienes ese archivo. Usa la clave **pública** (Publishable o anon) que
+   muestra `npx supabase status` para Nexo, nunca una clave privilegiada.
 3. Reinicia `npm run dev`. Entra con `admin@nexo.example` y
    `Nexo-Demo-2026!`. Son datos ficticios, solo para la instancia local.
 4. En **Pagos → Preparar pagos**, prepara el anticipo de Alicia.
