@@ -1,13 +1,33 @@
-import { useEffect, useReducer } from 'react'
+import { useEffect, useReducer, useState, type Dispatch } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { demoBalance, demoProtected, initialJourney, journeyReducer, quoteTerms, type Scenario } from '@/lib/demo-journey'
 import { displayAmount } from '@/lib/presentation'
+import type { LocalTour, LocalTourAction } from '@/lib/local-payout-journey'
+import { LocalPayoutJourney } from './local-payout-journey'
 
 const time = new Intl.DateTimeFormat('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'America/Bogota' })
 
-export function DemoJourney() {
+export function DemoJourney({ tour, updateTour, standalone }: {
+  tour: LocalTour; updateTour: Dispatch<LocalTourAction>; standalone: boolean
+}) {
+  const [mode, setMode] = useState<'local' | 'budget'>('local')
+  return <>
+    <a className="record-link" href="#/"><ArrowLeft size={16} aria-hidden="true" /> Volver a Inicio</a>
+    <div className="page-heading">
+      <div><h1>Recorrido de prueba</h1><p>Explora fondos, conversión y conciliación sin conectar una cuenta.</p></div>
+      <span className="tag">Datos ficticios</span>
+    </div>
+    <div className="actions local-tour-switch">
+      <Button variant="outline" aria-pressed={mode === 'local'} onClick={() => setMode('local')}>Pagos internacionales</Button>
+      <Button variant="outline" aria-pressed={mode === 'budget'} onClick={() => setMode('budget')}>Pruebas de presupuesto</Button>
+    </div>
+    {mode === 'local' ? <LocalPayoutJourney state={tour} dispatch={updateTour} standalone={standalone} /> : <BudgetJourney />}
+  </>
+}
+
+function BudgetJourney() {
   const [state, dispatch] = useReducer(journeyReducer, initialJourney)
   const terms = quoteTerms(state.scenario)
   const eligible = terms.shortfall === '0'
@@ -19,11 +39,6 @@ export function DemoJourney() {
   }, [step, expiresAt])
 
   return <>
-    <a className="record-link" href="#/"><ArrowLeft size={16} aria-hidden="true" /> Volver a Inicio</a>
-    <div className="page-heading">
-      <div><h1>Recorrido de prueba</h1><p>Explora fondos, conversión y conciliación sin iniciar sesión ni conectar una cuenta.</p></div>
-      <span className="tag">Datos ficticios</span>
-    </div>
     <div className="home-top items-start">
       <Card className="surface fields">
         <h2>Fondos y destino</h2>

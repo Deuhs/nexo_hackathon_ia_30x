@@ -8,6 +8,7 @@ test('la demo visible no hace peticiones a belo ni a Supabase', async ({ page, b
   await page.goto('/?demo=read-only')
   await page.getByRole('link', { name: 'Ver recorrido de prueba' }).click({ timeout: 3500 })
   await expect(page.getByRole('heading', { name: 'Recorrido de prueba' })).toBeVisible()
+  await page.getByRole('button', { name: 'Pruebas de presupuesto' }).click()
   await expect(page.getByText('No hay dirección de depósito utilizable.')).toBeVisible()
   await expect(page.getByText('Demo ••74', { exact: true })).toBeVisible()
   const scenarios = page.getByLabel('Escenario de pago')
