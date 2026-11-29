@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { AssistantRequest } from '../../src/lib/assistant-contract'
+import { demo } from './fixtures'
 
 test.use({ baseURL: 'http://127.0.0.1:5184' })
 test.expect.configure({ timeout: 15_000 })
@@ -94,10 +95,9 @@ test('responde al saludo y recuerda a qué pregunta contesta un sí', async ({ p
   await expect(dialog.getByRole('button', { name: /aprobar pago/i })).toHaveCount(0)
 })
 
-test('distingue configuración desactivada de un dominio de producción incorrecto', async ({ page }) => {
+test('distingue la configuración desactivada de una sesión sin acceso', async ({ page }) => {
   let status = 'disabled'
   await page.route('**/api/assistant/status', route => route.fulfill({ json: { status } }))
-  await page.route('**/api/assistant/session', route => route.fulfill({ status: 403, json: { error: 'origin' } }))
   await page.goto('/')
   const bubble = page.getByRole('button', { name: 'Asistente de pagos', exact: true })
   await bubble.click({ timeout: 20_000 })
@@ -108,9 +108,59 @@ test('distingue configuración desactivada de un dominio de producción incorrec
   await expect(dialog).toBeHidden()
   status = 'locked'
   await bubble.click()
-  await dialog.getByLabel('Código de acceso al asistente').fill('test-only-code')
-  await dialog.getByRole('button', { name: 'Activar' }).click()
-  await expect(dialog.getByRole('alert')).toContainText('El dominio de esta página no coincide')
+  await expect(dialog.getByRole('status').filter({ hasText: 'Inicia sesión en Nexo' })).toBeVisible()
+  await expect(dialog.getByLabel('Código de acceso al asistente')).toHaveCount(0)
+  await expect(dialog.getByRole('link', { name: 'Preparar manualmente' })).toBeVisible()
+})
+
+test('usa la sesión de Nexo para conversar sin ingresar otro código', async ({ page }) => {
+  const expiry = Math.floor(Date.now() / 1000) + 3600
+  const user = { id: 'assistant-user-fixture', aud: 'authenticated', role: 'authenticated', email: 'member@nexo.example' }
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const token = [encode({ alg: 'HS256' }), encode({ sub: user.id, role: user.role, exp: expiry }), 'fixture'].join('.')
+  const cors = {
+    'access-control-allow-origin': 'http://127.0.0.1:5183',
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'apikey,authorization,x-client-info,content-type,accept,accept-profile,content-profile,x-supabase-api-version',
+  }
+  await page.route('http://127.0.0.1:54321/**', route => {
+    const request = route.request()
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    switch (new URL(request.url()).pathname) {
+      case '/auth/v1/token': return route.fulfill({ headers: cors, json: {
+        access_token: token, refresh_token: 'browser-fixture', token_type: 'bearer', expires_in: 3600, expires_at: expiry, user,
+      } })
+      case '/rest/v1/companies': return route.fulfill({ headers: cors, json: [{ id: demo.company.id }] })
+      case '/rest/v1/rpc/nexo_overview': return route.fulfill({ headers: cors, json: demo })
+      default: return route.fulfill({ status: 404, headers: cors })
+    }
+  })
+  const isCompanySession = (headers: Record<string, string>) =>
+    headers.authorization === 'Bearer ' + token && headers['x-nexo-company-id'] === demo.company.id
+  await page.route('**/api/assistant/status', async route => {
+    const valid = isCompanySession(await route.request().allHeaders())
+    return route.fulfill({ json: { status: valid ? 'ready' : 'locked' } })
+  })
+  await page.route('**/api/assistant/messages', async route => {
+    expect(isCompanySession(await route.request().allHeaders())).toBe(true)
+    const body = route.request().postDataJSON() as AssistantRequest
+    expect(body.message).toBe('hola')
+    expect(JSON.stringify(body)).not.toContain(token)
+    return route.fulfill({ json: {
+      version: 2, request_id: body.request_id, intent: 'chat', due_from: null, due_through: null,
+      protect_through: null, person_ref: null, currency: null, needs: null,
+      reply: '¡Hola! Soy el asistente de pagos de Nexo.',
+    } })
+  })
+  await page.goto('http://127.0.0.1:5183/')
+  await page.getByRole('textbox', { name: 'Correo electrónico' }).fill(user.email)
+  await page.getByLabel('Contraseña').fill('browser-fixture')
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click()
+  await page.getByRole('button', { name: 'Asistente de pagos', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Asistente de pagos' })
+  await dialog.getByRole('textbox', { name: 'Mensaje' }).fill('hola')
+  await dialog.getByRole('button', { name: 'Enviar mensaje' }).click()
+  await expect(dialog.getByRole('log')).toContainText('¡Hola! Soy el asistente de pagos de Nexo.')
 })
 
 test('mantiene el foco y oculta depósitos reales con movimiento reducido', async ({ page }) => {

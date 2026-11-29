@@ -12,29 +12,21 @@ Importa el workflow en n8n y conecta su URL desde el servidor de Nexo. La burbuj
 
 ## 2. Configura Nexo
 
-Para `npm run dev`, agrega estas variables a tu `.env.local` y reinicia Vite. En la web publicada, defínelas como secretos y variables **del proceso del servidor** y reinicia el servicio. No uses el prefijo `VITE_`: la URL y el token no deben llegar al navegador.
+Usa la misma URL de producción y el mismo token de n8n en local y en la web publicada. Para `npm run dev`, agrega estas variables a tu `.env.local` y reinicia Vite. En la web, defínelas en el proceso del servidor. No uses el prefijo `VITE_` en estas dos variables: la URL y el token del webhook no deben llegar al navegador.
 
 ```dotenv
 NEXO_ASSISTANT_WEBHOOK_URL=https://tu-instancia.example/webhook/nexo-app
 NEXO_ASSISTANT_WEBHOOK_TOKEN=usa-el-mismo-secreto-de-header-auth
 ```
 
-Para la web publicada también hacen falta dos valores:
-
-| Variable | Valor |
-| --- | --- |
-| `NEXO_ASSISTANT_WEB_ORIGIN` | URL HTTPS pública de Nexo; se usa solo su origen, por ejemplo `https://nexo.example`. |
-| `NEXO_ASSISTANT_WEB_ACCESS_CODE` | Código privado de al menos 16 caracteres, distinto del token del webhook. Se ingresa al abrir el chat; no cambia el acceso al resto de Nexo. |
-
-La sesión del chat publicado dura hasta ocho horas y se invalida al reiniciar el servicio. Nexo sigue disponible si faltan variables: en la burbuja queda el acceso a preparar manualmente. En desarrollo, la integración acepta solicitudes desde el mismo origen de loopback.
+En la web, abre el chat con tu sesión habitual de Nexo. El servidor comprueba que la cuenta pertenece a la empresa activa con la URL y la clave pública de Supabase que ya utiliza Nexo (`VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`). No se envía la sesión de Supabase a n8n. Las variables anteriores `NEXO_ASSISTANT_WEB_ORIGIN` y `NEXO_ASSISTANT_WEB_ACCESS_CODE` ya no se leen; puedes quitarlas sin cambiar la URL ni el token del webhook. En desarrollo, la integración sigue aceptando solicitudes del mismo origen de loopback sin inicio de sesión.
 
 ### EasyPanel: si el asistente figura desactivado
 
-En el servicio **App** que ejecuta Nexo, guarda las cuatro variables en **Variables de entorno** y selecciona **Implementar**. El comando de inicio de producción es `npm start`, no un servidor que sirva únicamente `dist/`.
+En el servicio **App** de EasyPanel, conserva los dos valores del webhook y la configuración existente de Supabase. Las variables de Supabase deben estar disponibles tanto al compilar el frontend como al ejecutar el servidor. Selecciona **Implementar** para aplicar los cambios. El comando de inicio de producción es `npm start`, no un servidor que sirva únicamente `dist/`.
 
-- Si abres Nexo por el dominio principal del servicio, puedes usar `NEXO_ASSISTANT_WEB_ORIGIN=https://$(PRIMARY_DOMAIN)`. Si usas otro dominio, escribe su URL HTTPS. También puedes pegar la URL completa que ves: Nexo toma solo su origen, no la ruta ni el fragmento.
 - Si el aviso continúa, abre **Registros** y busca `[nexo-assistant]`. Al arrancar, Nexo indica qué variable necesita revisión **sin imprimir valores**.
-- Cuando la configuración es válida, una ventana privada muestra **Código de acceso al asistente**. Si ya aparece ese campo pero al desbloquearlo se indica que el dominio no coincide, usa el dominio configurado o corrige `NEXO_ASSISTANT_WEB_ORIGIN`.
+- Para probar en una ventana privada, inicia sesión en Nexo con una cuenta de la empresa y abre la burbuja. Debe aparecer el campo **Mensaje**, sin pedir otro código.
 
 ## 3. Comprueba la llamada
 

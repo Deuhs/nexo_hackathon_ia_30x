@@ -16,11 +16,13 @@ const decision = {
 const reply = { version: 1, request_id: request.request_id, ...decision }
 const config = {
   NEXO_ASSISTANT_WEBHOOK_URL: 'https://workflow.example/webhook/nexo-app', NEXO_ASSISTANT_WEBHOOK_TOKEN: 'a-private-webhook-token',
-  NEXO_ASSISTANT_WEB_ORIGIN: 'https://nexo.example', NEXO_ASSISTANT_WEB_ACCESS_CODE: 'a-private-access-code',
+  VITE_SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_assistant_test',
 }
+const companyId = '1074ccd7-23be-4d55-9e01-2aba8efb9d51'
+const login = { authorization: 'Bearer test.session.jwt', 'x-nexo-company-id': companyId }
 
 function send(handler: ReturnType<typeof createAssistantHandler>, url: string, body?: unknown, overrides: Record<string, string> = {}) {
-  const headers = { host: 'nexo.example', origin: config.NEXO_ASSISTANT_WEB_ORIGIN, 'content-type': 'application/json', ...overrides }
+  const headers = { host: 'nexo.example', origin: 'https://nexo.example', 'content-type': 'application/json', ...overrides }
   const req = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]), {
     url, headers, method: body === undefined ? 'GET' : 'POST', socket: { remoteAddress: '127.0.0.1' },
   }) as unknown as IncomingMessage
@@ -49,24 +51,37 @@ describe('contrato del asistente', () => {
 })
 
 describe('webhook del asistente', () => {
-  it('protege el asistente publicado y reenvía una sola solicitud con el secreto solo en el servidor', async () => {
+  it('reutiliza el mismo webhook en local y en la web sin un segundo código de acceso', async () => {
     const forward = vi.fn(async () => Response.json(reply))
-    const handler = createAssistantHandler(config, 'published', forward)
+    const membership = vi.fn(async () => Response.json([{ role: 'member' }]))
+    const handler = createAssistantHandler(config, 'published', forward, undefined, membership)
     expect(await send(handler, '/api/assistant/status')).toMatchObject({ status: 200, body: { status: 'locked' } })
     expect(await send(handler, '/api/assistant/messages', request)).toMatchObject({ status: 401 })
-    expect(await send(handler, '/api/assistant/session', { code: config.NEXO_ASSISTANT_WEB_ACCESS_CODE }, { origin: 'https://other.example' })).toMatchObject({ status: 403 })
-    expect(await send(handler, '/api/assistant/session', { code: 'wrong' })).toMatchObject({ status: 401 })
+    expect(await send(handler, '/api/assistant/session', { code: config.NEXO_ASSISTANT_WEBHOOK_TOKEN })).toMatchObject({ status: 404 })
     expect(forward).not.toHaveBeenCalled()
-    const session = await send(handler, '/api/assistant/session', { code: config.NEXO_ASSISTANT_WEB_ACCESS_CODE })
-    expect(session.status).toBe(200)
-    expect(session.cookie).toContain('HttpOnly; SameSite=Strict; Secure')
-    const cookie = session.cookie!.split(';')[0]!
-    expect(await send(handler, '/api/assistant/messages', request, { cookie })).toMatchObject({ status: 200, body: reply })
-    expect(forward).toHaveBeenCalledExactlyOnceWith(config.NEXO_ASSISTANT_WEBHOOK_URL, expect.objectContaining({
+    expect(membership).not.toHaveBeenCalled()
+    expect(await send(handler, '/api/assistant/status', undefined, login)).toMatchObject({ status: 200, body: { status: 'ready' }, cookie: undefined })
+    expect(await send(handler, '/api/assistant/messages', request, login)).toMatchObject({ status: 200, body: reply })
+    expect(membership).toHaveBeenLastCalledWith(config.VITE_SUPABASE_URL + '/rest/v1/company_members?company_id=eq.' + companyId + '&select=role', expect.objectContaining({
+      redirect: 'error', headers: { apikey: config.VITE_SUPABASE_PUBLISHABLE_KEY, authorization: login.authorization, accept: 'application/json' },
+    }))
+    const local = createAssistantHandler({
+      NEXO_ASSISTANT_WEBHOOK_URL: config.NEXO_ASSISTANT_WEBHOOK_URL, NEXO_ASSISTANT_WEBHOOK_TOKEN: config.NEXO_ASSISTANT_WEBHOOK_TOKEN,
+    }, 'local', forward, undefined, membership)
+    const loopback = { origin: 'http://127.0.0.1:5173', host: '127.0.0.1:5173' }
+    expect(await send(local, '/api/assistant/messages', request, { ...loopback, origin: 'https://other.example' })).toMatchObject({ status: 403 })
+    expect(await send(local, '/api/assistant/messages', request, loopback)).toMatchObject({ status: 200, body: reply })
+    expect(membership).toHaveBeenCalledTimes(2)
+    expect(forward).toHaveBeenCalledTimes(2)
+    const downstream = [config.NEXO_ASSISTANT_WEBHOOK_URL, expect.objectContaining({
       method: 'POST', redirect: 'error', body: JSON.stringify(request), headers: expect.objectContaining({
         'X-Nexo-Webhook-Token': config.NEXO_ASSISTANT_WEBHOOK_TOKEN,
       }),
-    }))
+    })]
+    expect(forward).toHaveBeenNthCalledWith(1, ...downstream)
+    expect(forward).toHaveBeenNthCalledWith(2, ...downstream)
+    expect(JSON.stringify(forward.mock.calls)).not.toContain(login.authorization)
+    expect(JSON.stringify(forward.mock.calls)).not.toContain(companyId)
   })
 
   it('queda desactivado sin configuración y no reintenta fallos del webhook', async () => {
@@ -83,33 +98,36 @@ describe('webhook del asistente', () => {
     expect(forward).toHaveBeenCalledTimes(2)
   })
 
-  it('rechaza una sesión alterada e invalida las sesiones al reiniciar', async () => {
+  it('cierra el acceso cuando la sesión no es válida, no pertenece a la empresa o falla la validación', async () => {
     const forward = vi.fn(async () => Response.json(reply))
-    const handler = createAssistantHandler(config, 'published', forward)
-    const session = await send(handler, '/api/assistant/session', { code: config.NEXO_ASSISTANT_WEB_ACCESS_CODE })
-    const cookie = session.cookie!.split(';')[0]!
-    const altered = cookie.slice(0, -1) + (cookie.endsWith('a') ? 'b' : 'a')
-    expect(await send(handler, '/api/assistant/messages', request, { cookie: altered })).toMatchObject({ status: 401 })
-    const restarted = createAssistantHandler(config, 'published', forward)
-    expect(await send(restarted, '/api/assistant/messages', request, { cookie })).toMatchObject({ status: 401 })
+    const membership = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(Response.json([]))
+      .mockRejectedValueOnce(new Error('network failure'))
+    const handler = createAssistantHandler(config, 'published', forward, undefined, membership)
+    expect(await send(handler, '/api/assistant/messages', request, { ...login, 'sec-fetch-site': 'cross-site' })).toMatchObject({ status: 403 })
+    expect(await send(handler, '/api/assistant/messages', request, { ...login, 'x-nexo-company-id': 'not-a-company' })).toMatchObject({ status: 401 })
+    expect(await send(handler, '/api/assistant/messages', request, { authorization: 'Bearer ' + config.NEXO_ASSISTANT_WEBHOOK_TOKEN, 'x-nexo-company-id': companyId })).toMatchObject({ status: 401 })
+    expect(membership).not.toHaveBeenCalled()
+    expect(await send(handler, '/api/assistant/messages', request, login)).toMatchObject({ status: 401 })
+    expect(await send(handler, '/api/assistant/messages', request, login)).toMatchObject({ status: 401 })
+    expect(await send(handler, '/api/assistant/messages', request, login)).toMatchObject({ status: 503, body: { error: 'auth_unavailable' } })
     expect(forward).not.toHaveBeenCalled()
   })
 
-  it('acepta una dirección HTTPS copiada de Nexo con la ruta y el hash del navegador', async () => {
+  it('ignora las variables web antiguas aunque tengan el mismo valor y conserva la normalización del webhook', async () => {
     const forward = vi.fn(async () => Response.json(reply))
+    const membership = vi.fn(async () => Response.json([{ role: 'admin' }]))
+    const report = vi.fn()
     const handler = createAssistantHandler({
       ...config,
       NEXO_ASSISTANT_WEBHOOK_URL: ' "' + config.NEXO_ASSISTANT_WEBHOOK_URL + '" ',
       NEXO_ASSISTANT_WEBHOOK_TOKEN: ' ' + config.NEXO_ASSISTANT_WEBHOOK_TOKEN + ' ',
-      NEXO_ASSISTANT_WEB_ORIGIN: 'https://nexo.example/#/pagos/preparar',
-    }, 'published', forward)
-    expect(await send(handler, '/api/assistant/status')).toMatchObject({ status: 200, body: { status: 'locked' } })
-    const session = await send(handler, '/api/assistant/session', { code: config.NEXO_ASSISTANT_WEB_ACCESS_CODE })
-    expect(session.status).toBe(200)
-    const cookie = session.cookie!.split(';')[0]!
-    expect(await send(handler, '/api/assistant/messages', request, { cookie, origin: 'https://other.example' })).toMatchObject({ status: 403 })
-    expect(forward).not.toHaveBeenCalled()
-    expect(await send(handler, '/api/assistant/messages', request, { cookie })).toMatchObject({ status: 200, body: reply })
+      NEXO_ASSISTANT_WEB_ORIGIN: 'ignored',
+      NEXO_ASSISTANT_WEB_ACCESS_CODE: config.NEXO_ASSISTANT_WEBHOOK_TOKEN,
+    }, 'published', forward, report, membership)
+    expect(report).toHaveBeenCalledWith([])
+    expect(await send(handler, '/api/assistant/messages', request, login)).toMatchObject({ status: 200, body: reply })
     expect(forward).toHaveBeenCalledExactlyOnceWith(config.NEXO_ASSISTANT_WEBHOOK_URL, expect.objectContaining({
       headers: expect.objectContaining({ 'X-Nexo-Webhook-Token': config.NEXO_ASSISTANT_WEBHOOK_TOKEN }),
     }))
@@ -122,27 +140,22 @@ describe('webhook del asistente', () => {
     const token = 'a secret with spaces'
     const handler = createAssistantHandler({
       NEXO_ASSISTANT_WEBHOOK_TOKEN: token,
-      NEXO_ASSISTANT_WEB_ORIGIN: 'https://admin:' + credential + '@nexo.example',
-      NEXO_ASSISTANT_WEB_ACCESS_CODE: 'short-code',
+      VITE_SUPABASE_URL: 'https://admin:' + credential + '@nexo.example',
+      VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_secret_private-key',
     }, 'published', forward, report)
     expect(report).toHaveBeenCalledOnce()
     expect(report).toHaveBeenCalledWith(expect.arrayContaining([
       expect.stringContaining('NEXO_ASSISTANT_WEBHOOK_URL'),
       expect.stringContaining('NEXO_ASSISTANT_WEBHOOK_TOKEN'),
-      expect.stringContaining('NEXO_ASSISTANT_WEB_ORIGIN'),
-      expect.stringContaining('NEXO_ASSISTANT_WEB_ACCESS_CODE'),
+      expect.stringContaining('VITE_SUPABASE_URL'),
+      expect.stringContaining('VITE_SUPABASE_PUBLISHABLE_KEY'),
     ]))
     const logged = JSON.stringify(report.mock.calls)
     expect(logged).not.toContain(credential)
     expect(logged).not.toContain(token)
-    expect(logged).not.toContain('short-code')
+    expect(logged).not.toContain('sb_secret_private-key')
     expect(await send(handler, '/api/assistant/status')).toMatchObject({ status: 200, body: { status: 'disabled' } })
     expect(await send(handler, '/api/assistant/messages', request)).toMatchObject({ status: 503 })
-    const sameSecret = createAssistantHandler({
-      ...config, NEXO_ASSISTANT_WEB_ACCESS_CODE: ' ' + config.NEXO_ASSISTANT_WEBHOOK_TOKEN + ' ',
-    }, 'published', forward, report)
-    expect(report).toHaveBeenLastCalledWith([expect.stringContaining('debe ser distinto')])
-    expect(await send(sameSecret, '/api/assistant/status')).toMatchObject({ status: 200, body: { status: 'disabled' } })
     expect(forward).not.toHaveBeenCalled()
   })
 })

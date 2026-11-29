@@ -1,16 +1,13 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isAssistantRequest, isAssistantResponse } from '../src/lib/assistant-contract.ts'
 
 const basePath = '/api/assistant/'
-const cookieName = 'nexo_assistant_session'
 const limit = 8192
-const sessionSeconds = 8 * 3600
 
-function send(res: ServerResponse, status: number, body: object, cookie?: string) {
+function send(res: ServerResponse, status: number, body: object) {
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff', ...(cookie ? { 'set-cookie': cookie } : {}),
+    'x-content-type-options': 'nosniff',
   })
   res.end(JSON.stringify(body))
 }
@@ -24,9 +21,17 @@ function httpsUrlOf(value: string | undefined) {
   } catch { return null }
 }
 
-function safeEqual(a: string, b: string, key: Buffer) {
-  const digest = (value: string) => createHmac('sha256', key).update(value).digest()
-  return timingSafeEqual(digest(a), digest(b))
+function hostedSupabase(value: string | undefined) {
+  const url = httpsUrlOf(value)
+  return url && /^[a-z]{20}\.supabase\.co$/.test(url.hostname)
+    && !url.port && url.pathname === '/' && !url.search && !url.hash ? url : null
+}
+
+function isPublicSupabaseKey(key: string) {
+  if (/^sb_publishable_[\w-]+$/.test(key)) return true
+  if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(key)) return false
+  try { return JSON.parse(Buffer.from(key.split('.')[1]!, 'base64url').toString('utf8')).role === 'anon' }
+  catch { return false }
 }
 
 function rate(max: number) {
@@ -68,46 +73,55 @@ async function readReply(response: Response): Promise<unknown> {
 
 export function createAssistantHandler(
   env: Record<string, string | undefined>, mode: 'local' | 'published', forward: typeof fetch = fetch,
-  reportConfiguration?: (issues: readonly string[]) => void,
+  reportConfiguration?: (issues: readonly string[]) => void, lookup: typeof fetch = fetch,
 ) {
   const endpoint = httpsUrlOf(env.NEXO_ASSISTANT_WEBHOOK_URL)
   const token = env.NEXO_ASSISTANT_WEBHOOK_TOKEN?.trim() ?? ''
-  const publishedOrigin = httpsUrlOf(env.NEXO_ASSISTANT_WEB_ORIGIN)?.origin
-  const accessCode = env.NEXO_ASSISTANT_WEB_ACCESS_CODE ?? ''
   const local = mode === 'local'
+  const project = local ? null : hostedSupabase(env.VITE_SUPABASE_URL)
+  const publicKey = env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ?? ''
   const issues: string[] = []
   if (!endpoint || endpoint.hash) issues.push('NEXO_ASSISTANT_WEBHOOK_URL debe ser una URL HTTPS sin credenciales ni fragmento')
   if (!/^[!-~]{16,512}$/.test(token)) issues.push('NEXO_ASSISTANT_WEBHOOK_TOKEN debe tener entre 16 y 512 caracteres sin espacios')
   if (!local) {
-    if (!publishedOrigin) issues.push('NEXO_ASSISTANT_WEB_ORIGIN debe ser una URL HTTPS pública de Nexo sin credenciales')
-    if (!accessCode.trim() || accessCode.length < 16 || accessCode.length > 256) {
-      issues.push('NEXO_ASSISTANT_WEB_ACCESS_CODE debe tener entre 16 y 256 caracteres')
-    } else if (accessCode.trim() === token) {
-      issues.push('NEXO_ASSISTANT_WEB_ACCESS_CODE debe ser distinto de NEXO_ASSISTANT_WEBHOOK_TOKEN')
-    }
+    if (!project) issues.push('VITE_SUPABASE_URL debe ser la URL HTTPS del proyecto de Supabase')
+    if (!isPublicSupabaseKey(publicKey)) issues.push('VITE_SUPABASE_PUBLISHABLE_KEY debe ser una clave pública o anon')
   }
   // The logs receive only variable names and rules, never the values.
   reportConfiguration?.(issues)
   const ready = issues.length === 0
-  const allowedAttempts = rate(10)
   const allowedMessages = rate(60)
-  const temporaryKey = randomBytes(32)
-  const sign = (payload: string) => createHmac('sha256', temporaryKey).update(payload).digest('base64url')
 
   function allowedOrigin(req: IncomingMessage) {
-    if (!local) return req.headers.origin === publishedOrigin
+    // The published endpoint uses explicit bearer authorization, not ambient cookies.
+    if (!local) return !req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin'
     return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')
       && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(req.headers.host ?? '')
       && req.headers.origin === 'http://' + req.headers.host
   }
 
-  function authorized(req: IncomingMessage) {
-    if (local) return true
-    const raw = req.headers.cookie?.split(';').map(item => item.trim()).find(item => item.startsWith(cookieName + '='))
-    const value = raw?.slice(cookieName.length + 1) ?? ''
-    const match = /^(\d{10}\.[A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/.exec(value)
-    return !!match?.[1] && !!match[2] && Number(match[1].split('.')[0]) > Date.now() / 1000
-      && safeEqual(match[2], sign(match[1]), temporaryKey)
+  async function access(req: IncomingMessage): Promise<'ready' | 'locked' | 'unavailable'> {
+    if (local) return 'ready'
+    const { authorization, 'x-nexo-company-id': companyId } = req.headers
+    if (!project || !authorization || !/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(authorization)
+      || typeof companyId !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(companyId)) return 'locked'
+    const url = new URL('/rest/v1/company_members', project)
+    url.searchParams.set('company_id', 'eq.' + companyId)
+    url.searchParams.set('select', 'role')
+    try {
+      // PostgREST verifies the session; memberships_self limits rows to the signed-in user.
+      const response = await lookup(url.href, {
+        headers: { apikey: publicKey, authorization, accept: 'application/json' },
+        redirect: 'error', signal: AbortSignal.timeout(5_000),
+      })
+      if (!response.ok) {
+        await response.body?.cancel()
+        return response.status === 401 || response.status === 403 ? 'locked' : 'unavailable'
+      }
+      const rows = await readReply(response)
+      if (!Array.isArray(rows)) return 'unavailable'
+      return rows.length === 1 && (rows[0]?.role === 'admin' || rows[0]?.role === 'member') ? 'ready' : 'locked'
+    } catch { return 'unavailable' }
   }
 
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
@@ -115,28 +129,20 @@ export function createAssistantHandler(
     if (!path?.startsWith(basePath)) return next()
     const action = path.slice(basePath.length)
     if (action === 'status' && req.method === 'GET') {
-      return send(res, 200, { status: !ready ? 'disabled' : authorized(req) ? 'ready' : 'locked' })
+      return send(res, 200, { status: !ready ? 'disabled' : !local && !allowedOrigin(req) ? 'locked' : await access(req) })
     }
-    if (!(action === 'messages' || action === 'session')) return send(res, 404, { error: 'not_found' })
+    if (action !== 'messages') return send(res, 404, { error: 'not_found' })
     if (req.method !== 'POST') return send(res, 405, { error: 'method' })
     if (!ready || !endpoint) return send(res, 503, { error: 'disabled' })
     if (!allowedOrigin(req)) return send(res, 403, { error: 'origin' })
     if (req.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
       return send(res, 415, { error: 'content_type' })
     }
-    if (action === 'messages' && !authorized(req)) return send(res, 401, { error: 'locked' })
-    if (action === 'session' && (local || !allowedAttempts())) return send(res, local ? 404 : 429, { error: local ? 'not_found' : 'rate' })
+    const status = await access(req)
+    if (status === 'locked') return send(res, 401, { error: 'locked' })
+    if (status === 'unavailable') return send(res, 503, { error: 'auth_unavailable' })
     let body: unknown
     try { body = await readInput(req) } catch { return send(res, 400, { error: 'invalid_request' }) }
-    if (action === 'session') {
-      if (!body || typeof body !== 'object' || Object.keys(body).length !== 1 || !('code' in body)
-        || typeof body.code !== 'string' || body.code.length > 256 || !safeEqual(body.code, accessCode, temporaryKey)) {
-        return send(res, 401, { error: 'locked' })
-      }
-      const payload = Math.floor(Date.now() / 1000 + sessionSeconds) + '.' + randomBytes(16).toString('base64url')
-      return send(res, 200, { status: 'ready' }, cookieName + '=' + payload + '.' + sign(payload)
-        + '; Path=/api/assistant/; Max-Age=' + sessionSeconds + '; HttpOnly; SameSite=Strict; Secure')
-    }
     if (!isAssistantRequest(body)) return send(res, 400, { error: 'invalid_request' })
     if (!allowedMessages()) return send(res, 429, { error: 'rate' })
     const signal = AbortSignal.timeout(15_000)

@@ -4,6 +4,7 @@ import { ArrowUp, MessageCircle, Sparkles, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { assistantSummaries, containsSensitiveText, dialogueReplies, isAssistantRequest, isAssistantResponse, messageLimit } from '@/lib/assistant-contract'
 import { buildAssistantTurn, findAssistantPayments, rememberAssistantTurn, type AssistantMemory, type PaymentPreview, type PreviousTurn } from '@/lib/assistant-context'
+import { connectLocal } from '@/lib/local-supabase'
 import type { Commitment, Overview, Proposal } from '@/lib/model'
 import { displayAmount, displayDate } from '@/lib/presentation'
 import type { Mutate } from './projects'
@@ -13,6 +14,18 @@ type Message = { role: 'user' | 'assistant'; text: string }
 type Result = { items: Commitment[]; protectThrough: string | null; selectedId: string | null; preview: PaymentPreview | null }
 
 const api = '/api/assistant/'
+
+async function requestRelay(action: 'status' | 'messages', companyId: string, options: RequestInit) {
+  const session = await connectLocal()?.auth.getSession()
+  const token = session?.data.session?.access_token
+  const headers = new Headers(options.headers)
+  if (token) {
+    headers.set('Authorization', 'Bearer ' + token)
+    headers.set('X-Nexo-Company-Id', companyId)
+  }
+  return fetch(api + action, { ...options, headers, credentials: 'omit', redirect: 'error' })
+}
+
 const initialMessage: Message = {
   role: 'assistant', text: 'Hola. Puedo ayudarte a revisar vencimientos y entender cuánto quedaría disponible después de un pago.',
 }
@@ -47,7 +60,6 @@ export function PaymentAssistant({ data, readOverview, readPreview, mutate, unkn
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [unlockCode, setUnlockCode] = useState('')
   const previous = useRef<PreviousTurn | null>(null)
   const memory = useRef<AssistantMemory | undefined>(undefined)
   const active = useRef<AbortController | null>(null)
@@ -60,13 +72,14 @@ export function PaymentAssistant({ data, readOverview, readPreview, mutate, unkn
   useEffect(() => {
     if (!open || suspended) return
     const controller = new AbortController()
-    void fetch(api + 'status', { signal: controller.signal }).then(async response => {
+    setRelay('checking')
+    void requestRelay('status', data.company.id, { signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error()
       const status: unknown = (await response.json()).status
       if (!controller.signal.aborted) setRelay(status === 'ready' || status === 'locked' || status === 'disabled' ? status : 'unavailable')
     }).catch(() => { if (!controller.signal.aborted) setRelay('unavailable') })
     return () => controller.abort()
-  }, [open, suspended])
+  }, [open, suspended, data.company.id])
   useEffect(() => { if (open && log.current) log.current.scrollTop = log.current.scrollHeight }, [thread, result, error, busy, open])
   useEffect(() => { if (suspended) setOpen(false) }, [suspended])
 
@@ -88,24 +101,6 @@ export function PaymentAssistant({ data, readOverview, readPreview, mutate, unkn
     setThread(current => [...current.slice(-31), { role, text }])
   }
 
-  function unlock(event: FormEvent) {
-    event.preventDefault()
-    const code = unlockCode
-    setUnlockCode('')
-    withRequest(async signal => {
-      const reply = await fetch(api + 'session', {
-        signal, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }),
-      })
-      if (reply.status === 403) {
-        setError('El dominio de esta página no coincide con el dominio configurado para el asistente.')
-        return
-      }
-      if (reply.status === 503) { setRelay('disabled'); return }
-      if (!reply.ok) throw new Error()
-      setRelay('ready')
-    }, 'No pudimos activar el asistente. Revisa el código e inténtalo de nuevo.')
-  }
-
   function submit(event: FormEvent) {
     event.preventDefault()
     const input = draft.trim()
@@ -124,7 +119,7 @@ export function PaymentAssistant({ data, readOverview, readPreview, mutate, unkn
       }
       addMessage('user', input)
       setDraft('')
-      const response = await fetch(api + 'messages', {
+      const response = await requestRelay('messages', fresh.company.id, {
         signal, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(turn.request),
       })
       if (response.status === 401) {
@@ -256,21 +251,17 @@ export function PaymentAssistant({ data, readOverview, readPreview, mutate, unkn
           {error && <p role="alert" className="notice error">{error}</p>}
         </div>
         <footer className="assistant-composer">
-          {relay === 'locked' && <form className="assistant-message-form" onSubmit={unlock}>
-            <label htmlFor="assistant-code">Código de acceso al asistente</label>
-            <div><input type="password" id="assistant-code" value={unlockCode} onChange={event => setUnlockCode(event.target.value)} maxLength={256} required />
-              <Button type="submit" disabled={busy}>Activar</Button></div>
-          </form>}
           {relay === 'ready' && <form className="assistant-message-form" onSubmit={submit}>
             <label htmlFor="assistant-message" className="sr-only">Mensaje</label>
             <div><input id="assistant-message" value={draft} onChange={event => setDraft(event.target.value)} maxLength={messageLimit}
               placeholder="¿Qué pagos vencen mañana?" autoComplete="off" disabled={unknown} />
               <Button size="icon" type="submit" aria-label="Enviar mensaje" disabled={!draft.trim() || busy || unknown}><ArrowUp aria-hidden="true" /></Button></div>
           </form>}
-          {relay !== 'ready' && relay !== 'locked' && <p role="status" className="small-note">
+          {relay !== 'ready' && <p role="status" className="small-note">
             {relay === 'checking' ? 'Conectando el asistente…' : relay === 'disabled'
               ? 'El asistente está desactivado. Revisa los registros del servidor para ver qué variable falta o no es válida.'
-              : 'El asistente no está disponible.'}
+              : relay === 'locked' ? 'Inicia sesión en Nexo con una cuenta de esta empresa para usar el asistente.'
+                : 'El asistente no está disponible. Vuelve a abrirlo para reintentar.'}
           </p>}
           <a className="inline-link" href="#/pagos/preparar" onClick={() => setOpen(false)}>Preparar manualmente</a>
         </footer>
