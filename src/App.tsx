@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 const Projects = lazy(() => import('@/features/projects').then(module => ({ default: module.Projects })))
 const Payments = lazy(() => import('@/features/payments').then(module => ({ default: module.Payments })))
 const Funds = lazy(() => import('@/features/funds').then(module => ({ default: module.Funds })))
+const DemoJourney = lazy(() => import('@/features/demo-journey').then(module => ({ default: module.DemoJourney })))
 const demoState = new URLSearchParams(window.location.search).get('demo')
 const configured = !['read-only', 'empty', 'loading', 'error'].includes(demoState ?? '') && Boolean(
   import.meta.env.VITE_SUPABASE_URL || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
@@ -45,7 +46,8 @@ function AuthForm({ backend, onSignedIn }: { backend: LocalBackend; onSignedIn: 
     <label>Contraseña<input name="password" type="password" autoComplete="current-password" required /></label>
     {error && <p className="notice error" role="alert">{error}</p>}
     <div className="actions"><Button type="submit" disabled={pending}>{pending ? 'Iniciando…' : 'Iniciar sesión'}</Button>
-      <a className="inline-link" href="/?demo=read-only">Abrir demo de solo lectura</a></div>
+      <a className="inline-link" href="/?demo=read-only">Abrir demo de solo lectura</a>
+      <a className="inline-link" href="/?demo=read-only#/demo">Ver recorrido de prueba</a></div>
   </form>
 }
 
@@ -164,7 +166,8 @@ export function App() {
         {view.startsWith('/pagos') && <Payments data={data} route={view} mutate={mutate} unknown={unknown} />}
         {view.startsWith('/fondos') && <Funds data={data} route={view} unknown={unknown} onDeposit={openDeposit} onRefresh={backend ? refresh : undefined} focusHistory={route.endsWith('#movimientos')} mutate={adminMutate}
           readBelo={readBelo} />}
-        {view !== '/' && !/^\/(proyectos|pagos|fondos)(\/|$)/.test(view) && <><h1>Página no encontrada</h1><a className="inline-link" href="#/">Volver a Inicio</a></>}
+        {view === '/demo' && <DemoJourney />}
+        {view !== '/' && view !== '/demo' && !/^\/(proyectos|pagos|fondos)(\/|$)/.test(view) && <><h1>Página no encontrada</h1><a className="inline-link" href="#/">Volver a Inicio</a></>}
       </Suspense>}
       <Panel title={panel === 'deposit' ? 'Datos de depósito' : 'Ayuda de Nexo'}
         description={panel === 'deposit'

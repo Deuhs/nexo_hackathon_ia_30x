@@ -1,6 +1,6 @@
 import { ArrowDownToLine, ArrowRight, ArrowUpRight, CalendarDays, Eye, EyeOff, FolderPlus, History, ListChecks, Sparkles, Users, Wallet } from 'lucide-react'
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { displayAmount, displayDate } from '@/lib/presentation'
@@ -72,6 +72,13 @@ export function Home({ snapshot, loading, onDeposit, onCutoff }: {
         <span className="feature-icon violet"><Sparkles size={22} aria-hidden="true" /></span>
         <div><h2 id="assistant-title">Asistente de pagos</h2><p>Prepara una propuesta y revisa cuánto quedaría libre antes de decidir.</p></div>
         <Button nativeButton={false} render={<a href="#/pagos/preparar" />}>Preparar pagos <ArrowRight aria-hidden="true" /></Button>
+      </section>
+
+      <section className="page-heading" aria-labelledby="demo-journey-title">
+        <div><h2 id="demo-journey-title">Prueba el flujo sin dinero real</h2><p>Revisa una cotización ficticia, prueba un faltante y consulta el resultado de un pago simulado.</p></div>
+        <a href="#/demo" data-slot="button" data-variant="outline" className={buttonVariants({ variant: 'outline' })}>
+          Ver recorrido de prueba <ArrowRight aria-hidden="true" />
+        </a>
       </section>
 
       <div className="home-bottom">

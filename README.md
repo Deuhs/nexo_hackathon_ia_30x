@@ -2,9 +2,17 @@
 
 Nexo ayuda a empresas a organizar pagos a freelancers por proyecto o período y a saber cuánto pueden pagar hoy sin dejar descubiertos sus próximos compromisos. El administrador define a quién pagar, cuánto, en qué moneda y cuándo.
 
-**La IA propone y explica; Nexo calcula y valida; el administrador autoriza cada operación; belo mueve el dinero.**
+**En el MVP, el asistente propone y explica, Nexo calcula y valida y un administrador autoriza pagos simulados. La app no mueve dinero real.**
 
-## Flujo principal
+## Ver el MVP
+
+1. Ejecute `npm ci` y `npm run dev`.
+2. En **Inicio**, abra **Ver recorrido de prueba**. También puede entrar directamente en `/?demo=read-only#/demo`: no pide cuenta, Docker ni claves.
+3. Pruebe un débito de 300 USDC, el faltante con 650 USDC o una conversión ficticia a COP. El recorrido permite vencer la cotización y seguir la misma referencia hasta un resultado simulado. No guarda los ejemplos ni llama a belo o Supabase.
+
+Para probar el flujo persistente con autenticación, roles y proyectos, use [Supabase local](docs/LOCAL.md). La [lectura opcional de belo y el registro cifrado de prueba](docs/BELO_READ.md) son independientes del recorrido sin conexión.
+
+## Flujo objetivo con el proveedor
 
 1. La empresa conecta su cuenta de belo, consulta su saldo y obtiene los datos para depositar fondos.
 2. El administrador registra a los colaboradores, programa sus pagos y elige hasta qué fecha proteger los compromisos pendientes.
@@ -17,4 +25,4 @@ Nexo ayuda a empresas a organizar pagos a freelancers por proyecto o período y 
 - [Diseño y maquetas](docs/DESIGN.md): recorrido, pantallas, sistema visual y estados antes de implementar la aplicación.
 - [Ingeniería](docs/ENGINEERING.md): estructura de la aplicación, reglas de implementación y verificaciones pendientes de la integración.
 
-**Estado:** esta entrega define el producto y las reglas del proyecto. Todavía no hay una aplicación, conexión operativa con belo ni ejecución de pagos.
+**Estado:** el MVP local funciona con datos ficticios. Las cotizaciones, los pagos y la conciliación con belo siguen pendientes de verificación en una cuenta de pruebas autorizada.
