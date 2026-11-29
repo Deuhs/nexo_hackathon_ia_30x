@@ -63,6 +63,7 @@ beforeAll(async () => {
   await db.exec(`
     create role anon;
     create role authenticated;
+    create role service_role;
     create schema auth;
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$
@@ -95,6 +96,50 @@ afterEach(async () => { await db?.exec('rollback') })
 afterAll(async () => { await db?.close() })
 
 describe('presupuesto y ejecución simulada de Nexo', () => {
+  it('aísla los destinos de prueba por empresa y rol y no expone el cifrado en la consulta', async () => {
+    await db.exec(`reset role;
+      insert into public.companies (id, name, time_zone, cutoff)
+      values ('00000000-0000-0000-0000-000000000011', 'Otra empresa', 'UTC', '2026-11-27');
+      insert into public.company_members values ('00000000-0000-0000-0000-000000000011', '${outsider}', 'admin');`)
+    const before = await financialState()
+    const save = 'select public.nexo_store_test_destination($1,$2,$3,$4,$5,$6,$7,$8) as saved'
+    const read = 'select public.nexo_test_destination_summary($1,$2,$3) as summary'
+    const payload = [company, person, admin, 'USDC', 'BASE', '••••1234',
+      Buffer.alloc(12, 13).toString('base64'), Buffer.alloc(58, 7).toString('base64')]
+    await identity(admin)
+    for (const [sql, args] of [
+      [save, payload], [read, [company, person, admin]], ['select * from app_private.belo_test_destinations', []],
+    ] as const) {
+      await db.exec('savepoint denied_destination')
+      await expect(db.query(sql, [...args])).rejects.toMatchObject({ code: '42501' })
+      await db.exec('rollback to savepoint denied_destination')
+    }
+    await db.exec('reset role; set local role service_role')
+    for (const user of [editor, outsider]) {
+      for (const [sql, args] of [
+        [save, [company, person, user, ...payload.slice(3)]], [read, [company, person, user]],
+      ] as const) {
+        await db.exec('savepoint denied_actor')
+        await expect(db.query(sql, [...args])).rejects.toMatchObject({ code: '42501' })
+        await db.exec('rollback to savepoint denied_actor')
+      }
+    }
+    expect((await db.query(save, [company, person, admin, 'COLt', ...payload.slice(4)])).rows).toEqual([{ saved: false }])
+    expect((await db.query(save, ['00000000-0000-0000-0000-000000000011', person, outsider, ...payload.slice(3)])).rows)
+      .toEqual([{ saved: false }])
+    expect((await db.query(read, [company, person, admin])).rows).toEqual([{ summary: null }])
+    expect((await db.query(save, payload)).rows).toEqual([{ saved: true }])
+    expect((await db.query(read, [company, person, admin])).rows)
+      .toEqual([{ summary: { currency: 'USDC', network: 'BASE', masked: '••••1234' } }])
+    await db.exec(`reset role; update public.collaborators set currency = 'EUR' where id = '${person}'; set local role service_role;`)
+    expect((await db.query(save, payload)).rows).toEqual([{ saved: false }])
+    expect((await db.query(read, [company, person, admin])).rows).toEqual([{ summary: null }])
+    await db.exec(`reset role; update public.collaborators set currency = 'USDC', country = 'MX' where id = '${person}'; set local role service_role;`)
+    expect((await db.query(save, payload)).rows).toEqual([{ saved: false }])
+    expect((await db.query(read, [company, person, admin])).rows).toEqual([{ summary: null }])
+    await db.exec('reset role')
+    expect(await financialState()).toEqual(before)
+  })
   it('expone la fuente de fondos demo sin direcciones utilizables y conserva las reservas', async () => {
     const result = await db.query<{ overview: { funding: unknown; funds: unknown } }>('select public.nexo_overview($1) as overview', [company])
     expect(result.rows[0]!.overview.funding).toEqual({ source: 'simulator', deposits: 'disabled' })

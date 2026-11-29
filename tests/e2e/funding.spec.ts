@@ -9,6 +9,8 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
   let preference: string | null = null
   let beloAvailable = true
   let routeChecks = 0
+  let registration: { currency: string; network: string; masked: string } | null = null
+  const collaboratorId = '22222222-2222-4222-8222-222222222222'
   const sampleAddress = '0x' + 'd'.repeat(40)
   await page.route('https://api.belo.app/public/price', route => {
     expect(route.request().headers().authorization).toBeUndefined()
@@ -31,6 +33,7 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
       case '/rest/v1/companies': json = [{ id: demo.company.id }]; break
       case '/rest/v1/rpc/nexo_overview':
         json = { ...demo, role: 'admin', company: { ...demo.company, base_currency: preference },
+          collaborators: demo.collaborators.map(person => person.id === 'alicia' ? { ...person, id: collaboratorId } : person),
           funds: [...demo.funds, { currency: 'EUR', balance: '20', reserved: '0', free: '20' }] } satisfies Overview
         break
       case '/rest/v1/rpc/nexo_set_base_currency':
@@ -49,6 +52,15 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
           json = body.network === 'BASE'
             ? { source: 'belo', status: 'available', eligible: true, fee: '0', min: '1', max: '500' }
             : { source: 'belo', status: 'available', eligible: false, reason: 'network' }
+        }
+        else if (body.action === 'save-destination') {
+          expect(body).toMatchObject({ collaboratorId, currency: 'USDC', network: 'BASE', destination: sampleAddress, amount: '25' })
+          registration = { currency: 'USDC', network: 'BASE', masked: '••••' + sampleAddress.slice(-4) }
+          json = { source: 'belo', status: 'available', eligible: true, fee: '0', min: '1', max: '500', registered: registration }
+        }
+        else if (body.action === 'destination-summary') {
+          expect(body).toEqual({ action: 'destination-summary', companyId: demo.company.id, collaboratorId })
+          json = { source: 'belo', status: 'available', registered: registration }
         }
         else {
           expect(body).toMatchObject({ action: 'deposits', currency: 'COLt' })
@@ -120,4 +132,21 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
   expect(routeChecks).toBe(2)
   await validation.getByRole('button', { name: 'Cerrar panel' }).click()
   await expect(page.getByText('Demo ••74', { exact: false })).toBeVisible()
+
+  beloAvailable = true
+  await page.getByRole('button', { name: 'Validar destino de Alicia Mora' }).click()
+  await validation.getByRole('button', { name: 'Consultar registro de prueba' }).click()
+  await expect(validation.getByText('No hay un destino de prueba guardado.')).toBeVisible()
+  await network.selectOption('BASE')
+  await address.fill(sampleAddress)
+  await validation.getByLabel('Importe de prueba').fill('25')
+  await validation.getByRole('button', { name: 'Guardar destino de prueba' }).click()
+  await expect(validation.getByText('Destino de prueba guardado.')).toBeVisible()
+  await expect(address).toHaveValue('')
+  await expect(validation.getByText(sampleAddress, { exact: false })).toHaveCount(0)
+  await page.reload()
+  await page.getByRole('button', { name: 'Validar destino de Alicia Mora' }).click()
+  await validation.getByRole('button', { name: 'Consultar registro de prueba' }).click()
+  await expect(validation.getByText('BASE · ••••' + sampleAddress.slice(-4) + ' · USDC', { exact: true })).toBeVisible()
+  await expect(validation.getByText(sampleAddress, { exact: false })).toHaveCount(0)
 })

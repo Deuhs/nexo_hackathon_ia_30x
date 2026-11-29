@@ -20,8 +20,18 @@ La aplicación conserva el presupuesto y las aprobaciones en el simulador. El pa
 
 - Los miembros solo pueden consultar los saldos de su propia empresa; los datos de depósito y la validación de destinos requieren rol de administrador.
 - Los saldos conservan los importes decimales y el código del proveedor, incluido `COLt`. La precisión de la cuenta no representa los decimales del contrato en cadena.
-- En **Proyectos → Colaboradores → Validar destino**, el administrador puede comprobar Base, Arbitrum One o BeloTag para la moneda del colaborador. La función compara el formato, los límites y la comisión con el saldo leído. La dirección se borra del formulario al enviar, no se guarda ni se transmite a belo. No certifica titularidad ni autoriza un pago.
+- En **Proyectos → Colaboradores → Validar destino**, **Comprobar destino** compara el formato, los límites y la comisión con el saldo leído. La dirección se borra del formulario al enviar, no se guarda ni se transmite a belo. No certifica titularidad ni autoriza un pago.
 - Un error de lectura muestra **No disponible**. No se usan saldos ficticios como sustituto.
 - El precio público de referencia para COLt/ARS se consulta sin credenciales y nunca se usa para confirmar un pago. El rendimiento se ilustra con el saldo consultado y la tasa anual informada (cálculo simple sobre 365 días, redondeado hacia abajo); no se suma al saldo libre.
 
 Las pruebas del repositorio usan respuestas artificiales con la estructura del MCP. Una consulta previa del MCP no valida la autenticación de la aplicación contra belo, ni demuestra la existencia de un entorno aislado para pagos.
+
+## Registro ficticio de destinos
+
+El registro es optativo y separado del historial de pagos. No consulta a belo: usa límites, redes y saldos de prueba, incluso si **Comprobar destino** está conectado a un proveedor. El país admitido para esta prueba local es Colombia (`CO`) y las monedas son USDC y COLt. Estos límites no describen la cobertura real de belo.
+
+1. Aplique la migración en una instancia local descartable. Use datos ficticios exclusivamente.
+2. En la configuración privada de **belo-read**, establezca `NEXO_BELO_ENABLE_TEST_DESTINATIONS=true`, el origen y el ID de la empresa local a probar, y `NEXO_BELO_TEST_DESTINATION_KEY` como una clave aleatoria de 32 bytes codificada en base64. No se necesitan una URL ni un token del MCP para guardar o consultar el registro de prueba.
+3. Con `VITE_BELO_READ=true` y `VITE_BELO_TEST_DESTINATIONS=true`, reinicie Vite. Entre como administrador y use **Validar destino → Guardar destino de prueba**. **Consultar registro de prueba** muestra solo la red, la moneda y la máscara.
+
+La función cifra la dirección antes de guardarla. Ni el historial ni el simulador leen este registro. El flujo no confirma titularidad, no cambia los destinos de los pagos y no envía operaciones a belo.

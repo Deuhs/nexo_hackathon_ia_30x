@@ -1,12 +1,16 @@
+import type { DestinationStore } from './destinations.ts'
+
 export type BeloReadTool = 'belo_get_balances' | 'belo_get_deposit_addresses' | 'belo_get_transfer_networks'
 export type BeloReadCall = (tool: BeloReadTool, args: Record<string, string>) => Promise<unknown>
 
-type Access = 'admin' | 'member' | null
+type Role = 'admin' | 'member'
+type Access = Role | { role: Role; userId: string } | null
 type Options = {
   companyId: string
   origin: string
   authorize: (companyId: string, authorization: string) => Promise<Access>
   call: BeloReadCall
+  storage?: { store: DestinationStore; call: BeloReadCall }
 }
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
@@ -85,7 +89,8 @@ export function createBeloReadHandler(options: Options) {
     } catch { return reply(400, { status: 'invalid' }) }
 
     const { action, companyId } = input
-    if (!['balances', 'deposits', 'validate-route'].includes(typeof action === 'string' ? action : '')) {
+    if (!['balances', 'deposits', 'validate-route', 'save-destination', 'destination-summary']
+      .includes(typeof action === 'string' ? action : '')) {
       return reply(400, { status: 'invalid' })
     }
     if (!uuid.test(options.companyId)) return unavailable()
@@ -93,7 +98,23 @@ export function createBeloReadHandler(options: Options) {
         companyId.toLowerCase() !== options.companyId.toLowerCase()) return reply(403, { status: 'denied' })
     try {
       const access = await options.authorize(companyId, auth)
-      if (!access || (action !== 'balances' && access !== 'admin')) return reply(403, { status: 'denied' })
+      const role = typeof access === 'string' ? access : access?.role
+      if (!role || (action !== 'balances' && role !== 'admin')) return reply(403, { status: 'denied' })
+      const saving = action === 'save-destination'
+      const storage = options.storage
+      const { collaboratorId } = input
+      const target = typeof access === 'object' && access && uuid.test(access.userId) &&
+        typeof collaboratorId === 'string' && uuid.test(collaboratorId)
+        ? { companyId: companyId.toLowerCase(), userId: access.userId.toLowerCase(),
+            collaboratorId: collaboratorId.toLowerCase() }
+        : null
+      if (saving || action === 'destination-summary') {
+        if (!storage) return unavailable()
+        if (!target) return reply(400, { status: 'invalid' })
+        if (action === 'destination-summary') {
+          return reply(200, { status: 'available', registered: await storage.store.summary(target) })
+        }
+      }
       if (action === 'balances') {
         return reply(200, { status: 'available', balances: normalizeBalances(await options.call('belo_get_balances', {})) })
       }
@@ -113,14 +134,19 @@ export function createBeloReadHandler(options: Options) {
       const ineligible = (reason: string) => reply(200, { status: 'available', eligible: false, reason })
       if (typeof network !== 'string' || !routeCode.test(network) || typeof amount !== 'string' ||
           !decimal.test(amount) || units(amount) === 0n) return reply(400, { status: 'invalid' })
+      if (saving && (!['COLt', 'USDC'].includes(code) || !['BASE', 'ARBITRUM_ONE', 'BELOTAG'].includes(network))) {
+        return ineligible('test-scope')
+      }
       if (typeof destination !== 'string' || !(evm.has(network) ? /^0x(?!0{40}$)[0-9a-f]{40}$/i.test(destination)
         : network === 'BELOTAG' && /^@[A-Za-z0-9_.-]{3,40}$/.test(destination))) return ineligible('destination-format')
 
-      const balances = normalizeBalances(await options.call('belo_get_balances', {}))
+      const lookup = saving ? storage?.call : options.call
+      if (!lookup) return unavailable()
+      const balances = normalizeBalances(await lookup('belo_get_balances', {}))
       const balance = balances.find(row => row.currency === code)
       if (!balance) return ineligible('currency')
       if (precision(amount) > balance.decimals) return ineligible('precision')
-      const networks = object(await options.call('belo_get_transfer_networks', { currency: code }))
+      const networks = object(await lookup('belo_get_transfer_networks', { currency: code }))
       if (networks.currency !== code) throw new Error('Unexpected route currency')
       const route = list(networks.networks).map(object).find(row => row.addressType === network)
       if (!route || route.available !== true) return ineligible('network')
@@ -130,6 +156,11 @@ export function createBeloReadHandler(options: Options) {
       if (units(max) < units(min)) throw new Error('Invalid route limits')
       if (units(amount) < units(min) || units(amount) > units(max)) return ineligible('limit')
       if (units(amount) + units(fee) > units(balance.available)) return ineligible('funds')
+      if (saving && storage && target) {
+        const registered = await storage.store.save(target, { currency: code, network, destination })
+        if (!registered) return ineligible('test-scope')
+        return reply(200, { status: 'available', eligible: true, fee, min, max, registered })
+      }
       return reply(200, { status: 'available', eligible: true, fee, min, max })
     } catch { return unavailable() }
   }

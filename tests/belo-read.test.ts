@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createBeloReadHandler, type BeloReadTool } from '../supabase/functions/belo-read/service'
+import { createDestinationStore } from '../supabase/functions/belo-read/destinations'
 
 const company = '11111111-1111-4111-8111-111111111111'
 const other = '22222222-2222-4222-8222-222222222222'
 const origin = 'http://127.0.0.1:5173'
+const actor = '33333333-3333-4333-8333-333333333333'
+const collaboratorId = '44444444-4444-4444-8444-444444444444'
+const destination = '0x' + 'a'.repeat(36) + '1234'
+const routeInput = { collaboratorId, currency: 'COLt', network: 'ARBITRUM_ONE', amount: '7', destination }
 const fixtures = {
   belo_get_balances: { data: [
     { currencyCode: 'COLt', available: '42000', decimals: 0, yield: { rate: '2.5%' }, earned: { today: '0' } },
@@ -104,5 +109,66 @@ describe('lecturas por empresa del adaptador de belo', () => {
       expect(await res.json()).toMatchObject({ eligible: false })
     }
     expect(call.mock.calls.every(([tool]) => ['belo_get_balances', 'belo_get_transfer_networks'].includes(tool))).toBe(true)
+  })
+
+  it('no guarda si falta configuración, el administrador no está identificado o la ruta es incompatible', async () => {
+    const save = vi.fn(async () => ({ currency: 'COLt', network: 'ARBITRUM_ONE', masked: '••••1234' }))
+    const store = { save, summary: vi.fn(async () => null) }
+    const call = vi.fn(async (tool: BeloReadTool) => fixtures[tool])
+    const testCall = vi.fn(async (tool: BeloReadTool) => fixtures[tool])
+    const storage = { store, call: testCall }
+    expect((await setup().handle(request('save-destination', routeInput))).status).toBe(503)
+    const member = createBeloReadHandler({ companyId: company, origin, call, storage,
+      authorize: async () => ({ role: 'member', userId: actor }) })
+    expect((await member(request('save-destination', routeInput))).status).toBe(403)
+    expect((await member(request('destination-summary', { collaboratorId }))).status).toBe(403)
+    expect(store.summary).not.toHaveBeenCalled()
+    const handle = createBeloReadHandler({ companyId: company, origin, call, storage,
+      authorize: async () => ({ role: 'admin', userId: actor }) })
+    expect((await handle(request('save-destination', { ...routeInput, companyId: other }))).status).toBe(403)
+    const incompatible = await handle(request('save-destination', { ...routeInput, network: 'BASE' }))
+    expect(await incompatible.json()).toMatchObject({ eligible: false, reason: 'network' })
+    expect(save).not.toHaveBeenCalled()
+    expect(call).not.toHaveBeenCalled()
+    expect(testCall.mock.calls).toEqual([['belo_get_balances', {}], ['belo_get_transfer_networks', { currency: 'COLt' }]])
+  })
+
+  it('guarda únicamente un destino cifrado, devuelve una máscara y no vuelve a llamar al proveedor para consultarlo', async () => {
+    const key = Uint8Array.from({ length: 32 }, (_, i) => i)
+    const payloads: Record<string, string>[] = []
+    const transport = vi.fn(async (name: string, fields: Record<string, string>) => {
+      if (name === 'nexo_store_test_destination') {
+        payloads.push(fields)
+        return true
+      }
+      return { currency: 'COLt', network: 'ARBITRUM_ONE', masked: '••••1234', ciphertext: 'never-returned' }
+    })
+    const store = createDestinationStore(btoa(String.fromCharCode(...key)), transport)
+    const call = vi.fn(async (tool: BeloReadTool) => fixtures[tool])
+    const testCall = vi.fn(async (tool: BeloReadTool) => fixtures[tool])
+    const handle = createBeloReadHandler({ companyId: company, origin, call, storage: { store, call: testCall },
+      authorize: async () => ({ role: 'admin', userId: actor }) })
+    const stored = await handle(request('save-destination', routeInput))
+    expect(await stored.json()).toEqual({ source: 'belo', status: 'available', eligible: true,
+      fee: '0', min: '1', max: '50000', registered: { currency: 'COLt', network: 'ARBITRUM_ONE', masked: '••••1234' } })
+    await handle(request('save-destination', routeInput))
+    expect(JSON.stringify(payloads)).not.toContain(destination)
+    const [first, second] = payloads
+    expect(first?.p_nonce).not.toEqual(second?.p_nonce)
+    expect(first).toMatchObject({ p_actor_id: actor, p_company_id: company, p_collaborator_id: collaboratorId })
+    const decode = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0))
+    const imported = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['decrypt'])
+    const context = (id: string) => ({ name: 'AES-GCM', iv: decode(first!.p_nonce!),
+      additionalData: new TextEncoder().encode(JSON.stringify(['nexo-test-destination-v1', company, id, 'COLt', 'ARBITRUM_ONE'])) })
+    const decrypted = await crypto.subtle.decrypt(context(collaboratorId), imported, decode(first!.p_ciphertext!))
+    expect(new TextDecoder().decode(decrypted)).toBe(destination)
+    await expect(crypto.subtle.decrypt(context(other), imported, decode(first!.p_ciphertext!))).rejects.toThrow()
+    const summary = await handle(request('destination-summary', { collaboratorId }))
+    expect(await summary.json()).toEqual({ source: 'belo', status: 'available',
+      registered: { currency: 'COLt', network: 'ARBITRUM_ONE', masked: '••••1234' } })
+    expect(call).not.toHaveBeenCalled()
+    expect(testCall.mock.calls).toEqual(Array.from({ length: 2 }, () => [
+      ['belo_get_balances', {}], ['belo_get_transfer_networks', { currency: 'COLt' }],
+    ]).flat())
   })
 })
