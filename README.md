@@ -14,6 +14,7 @@ Nexo ayuda a empresas a organizar pagos a freelancers por proyecto o período y 
 ## Por dónde empezar
 
 - [Producto y reglas del MVP](docs/PRODUCT.md): qué se construirá, qué verá el administrador y cómo verificar el caso de pagos en USDC.
+- [Diseño y maquetas](docs/DESIGN.md): recorrido, pantallas, sistema visual y estados antes de implementar la aplicación.
 - [Ingeniería](docs/ENGINEERING.md): estructura de la aplicación, reglas de implementación y verificaciones pendientes de la integración.
 
 **Estado:** esta entrega define el producto y las reglas del proyecto. Todavía no hay una aplicación, conexión operativa con belo ni ejecución de pagos.
