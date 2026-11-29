@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { demo, type Overview } from '../../src/lib/model'
+import type { Overview } from '../../src/lib/model'
+import { demo } from './fixtures'
 
 test('guarda la moneda de presentación y mantiene los saldos separados', async ({ page }) => {
   const user = { id: 'funding-test-admin', aud: 'authenticated', role: 'authenticated', email: 'admin@nexo.example', created_at: '2026-11-27T00:00:00Z' }
@@ -44,9 +45,10 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
       case '/rest/v1/rpc/nexo_demo_deposits':
         expect(req.postDataJSON()).toEqual({ p_company_id: demo.company.id })
         json = deposit ? [deposit] : []; break
-      case '/rest/v1/rpc/nexo_demo_deposit': {
+      case '/rest/v1/rpc/nexo_record_usdc_deposit': {
         const body = req.postDataJSON()
         expect(body.p_company_id).toBe(demo.company.id)
+        expect(body.p_amount).toBe('1000')
         if (body.p_confirm) {
           expect(body.p_deposit_id).toBe(deposit?.id)
           deposit = { ...deposit!, status: 'confirmed' }
@@ -158,7 +160,7 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
   await expect(address).toHaveValue('')
   expect(routeChecks).toBe(2)
   await validation.getByRole('button', { name: 'Cerrar panel' }).click()
-  await expect(page.getByText('Demo ••74', { exact: false })).toBeVisible()
+  await expect(page.getByText('••74', { exact: false })).toBeVisible()
 
   beloAvailable = true
   await page.getByRole('button', { name: 'Validar destino de Alicia Mora' }).click()
@@ -179,10 +181,10 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
 
   await page.goto('/#/fondos')
   await page.getByRole('button', { name: 'Recargar', exact: true }).click()
-  const funding = page.getByRole('dialog', { name: 'Datos de depósito' })
-  await funding.getByRole('button', { name: 'Iniciar recarga de prueba' }).click({ timeout: 4000 })
+  const funding = page.getByRole('dialog', { name: 'Recargar fondos' })
+  await funding.getByRole('button', { name: 'Iniciar recarga' }).click({ timeout: 4000 })
   await expect(funding.getByText('Pendiente', { exact: true })).toBeVisible()
-  await funding.getByRole('button', { name: 'Confirmar recarga simulada' }).click()
+  await funding.getByRole('button', { name: 'Acreditar recarga' }).click()
   await expect(funding.getByText('Confirmada', { exact: true })).toBeVisible()
   await funding.getByRole('button', { name: 'Cerrar panel' }).click()
   await expect(page.getByText('2.000 USDC', { exact: true })).toBeVisible()

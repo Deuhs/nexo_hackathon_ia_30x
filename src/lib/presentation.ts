@@ -1,5 +1,9 @@
 export const companyTimeZone = 'America/Bogota'
 
+export function displayDestination(destination: string) {
+  return destination.replace(/^Demo /, '')
+}
+
 export function dateKey(date = new Date(), timeZone = companyTimeZone) {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone, year: 'numeric', month: '2-digit', day: '2-digit',

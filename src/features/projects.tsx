@@ -4,8 +4,8 @@ import { Button } from '@/components/ui/button'
 import { CurrencyLabel } from '@/components/currency-label'
 import { Card } from '@/components/ui/card'
 import { Panel } from '@/components/panel'
-import { displayAmount, displayDate } from '@/lib/presentation'
-import { stateLabel, type Collaborator, type CommitmentInput, type Overview, type Project } from '@/lib/model'
+import { displayAmount, displayDate, displayDestination } from '@/lib/presentation'
+import { stateLabel, type Collaborator, type CommitmentInput, type Overview, type Project, type Proposal } from '@/lib/model'
 import { isLocalCurrency, localCurrencyFor } from '@/lib/currency-catalog'
 import type { LocalBackend } from '@/lib/local-supabase'
 import { DestinationCheck } from './destination-check'
@@ -21,7 +21,7 @@ function Back({ to = '/proyectos', children = 'Volver a proyectos' }) {
 }
 
 function ReadOnly() {
-  return <p className="notice">Vista de demostración en solo lectura. Inicia Supabase local y abre una sesión de administrador para guardar.</p>
+  return <p className="notice">Se requiere acceso de administrador y un saldo verificado para guardar cambios.</p>
 }
 
 function CollaboratorForm({ mutate, onSaved }: { mutate?: Mutate; onSaved: (id: string, currency: string) => void }) {
@@ -151,7 +151,7 @@ function ProjectForm({ data, project, mutate }: { data: Overview; project?: Proj
         <Button type="submit" disabled={pending}>{pending ? 'Guardando…' : project ? 'Guardar compromiso' : kind === 'payroll' ? 'Guardar nómina' : 'Guardar proyecto'}</Button>
       </div>
     </form>}
-    <Panel title="Nuevo colaborador" description="Registra un destino de demostración sin perder este borrador." open={inlinePerson !== null} onClose={() => setInlinePerson(null)}>
+    <Panel title="Nuevo colaborador" description="Registra una terminación ficticia sin perder este borrador." open={inlinePerson !== null} onClose={() => setInlinePerson(null)}>
       <CollaboratorForm mutate={mutate} onSaved={(id, currency) => {
         if (inlinePerson !== null) selectPerson(inlinePerson, { id, currency })
         setInlinePerson(null)
@@ -178,8 +178,21 @@ export function Projects({ data, route, mutate, readBelo }: {
   const [filter, setFilter] = useState('all')
   const [personOpen, setPersonOpen] = useState(false)
   const [checkingId, setCheckingId] = useState<string | null>(null)
+  const [preparingId, setPreparingId] = useState<string | null>(null)
+  const [prepareError, setPrepareError] = useState('')
   const selectedPerson = data.collaborators.find(person => person.id === checkingId)
   const project = data.projects.find(entry => entry.id === route.split('/')[2])
+  async function prepare(id: string) {
+    if (!mutate || preparingId) return
+    setPreparingId(id)
+    setPrepareError('')
+    try {
+      const proposal = await mutate<Proposal>('nexo_prepare', { p_commitment_id: id })
+      window.location.hash = '/pagos/' + proposal.id
+    } catch (failure) {
+      setPrepareError(failure instanceof Error ? failure.message : 'No se pudo preparar el pago.')
+    } finally { setPreparingId(null) }
+  }
   if (route === '/proyectos/nuevo' || (project && route.endsWith('/agregar'))) {
     return <ProjectForm key={route} project={project} data={data} mutate={mutate} />
   }
@@ -189,7 +202,7 @@ export function Projects({ data, route, mutate, readBelo }: {
       <Button disabled={!mutate} onClick={() => setPersonOpen(true)}><Plus aria-hidden="true" /> Nuevo colaborador</Button></div>
     <Card className="surface list-surface">{data.collaborators.length === 0 ? <div className="empty-block">Todavía no hay colaboradores registrados.</div> :
       <ul className="line-items">{data.collaborators.map(person => <li key={person.id}>
-        <span><strong>{person.name}</strong><small>{person.country} · {person.destination}</small></span>
+        <span><strong>{person.name}</strong><small>{person.country} · {displayDestination(person.destination)}</small></span>
         <span className="line-right"><CurrencyLabel code={person.currency} />
           {readBelo && data.role === 'admin' && <Button type="button" variant="outline" size="sm"
             aria-label={'Validar destino de ' + person.name} onClick={() => setCheckingId(person.id)}>Validar destino</Button>}
@@ -218,10 +231,24 @@ export function Projects({ data, route, mutate, readBelo }: {
         <div><dt>Pendiente</dt><dd>{amountSummary(rows.filter(row => row.state !== 'realized'))}</dd></div>
       </dl>
       <h2 className="block-title">Compromisos</h2>
+      {prepareError && <p className="notice error" role="alert">{prepareError}</p>}
       <Card className="surface list-surface">{rows.length === 0 ? <div className="empty-block">Agrega un pago para programar un compromiso.</div> : <ul className="line-items">
-        {rows.map(row => { const proposal = data.proposals.find(item => item.commitment_id === row.id); return <li key={row.id}>
-          <span><strong>{data.collaborators.find(person => person.id === row.collaborator_id)?.name}</strong><small>{row.concept} · {displayDate(row.due_date)}</small>
-            {proposal && <a className="inline-link" href={row.state === 'realized' ? '#/fondos' : '#/pagos/' + proposal.id}>{row.state === 'realized' ? 'Ver movimiento' : 'Ver propuesta'}</a>}</span>
+        {rows.map(row => {
+          const person = data.collaborators.find(item => item.id === row.collaborator_id)
+          const proposal = data.proposals.find(item => item.commitment_id === row.id)
+          const operation = data.operations.find(item => item.commitment_id === row.id && item.state !== 'failed')
+          const ready = proposal?.state === 'ready' && Date.parse(proposal.expires_at) > Date.now()
+          return <li key={row.id}>
+          <span><strong>{person?.name ?? 'Colaborador'}</strong><small>{row.concept} · {displayDate(row.due_date)}</small>
+            {person && <small>{person.country} · {displayDestination(person.destination)}</small>}
+            {operation
+              ? <a className="inline-link" href={'#/fondos/' + operation.id}>Ver movimiento</a>
+              : proposal && (ready || !mutate)
+                ? <a className="inline-link" href={'#/pagos/' + proposal.id}>Revisar pago</a>
+                : row.state === 'pending' && mutate &&
+                  <Button variant="outline" size="sm" disabled={preparingId !== null} aria-label={'Preparar pago para ' + (person?.name ?? 'colaborador')}
+                    onClick={() => void prepare(row.id)}>{preparingId === row.id ? 'Preparando…' : 'Preparar pago'}</Button>}
+          </span>
           <span className="line-right"><strong>{displayAmount(row.receive_amount ?? row.amount, row.receive_currency ?? row.currency)}</strong>
             {row.receive_currency && <small>Tope programado: {displayAmount(row.amount, row.currency)}</small>}
             <small>{stateLabel[row.state]}</small>

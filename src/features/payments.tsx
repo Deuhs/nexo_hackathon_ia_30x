@@ -5,7 +5,7 @@ import { CurrencyLabel } from '@/components/currency-label'
 import { Card } from '@/components/ui/card'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { stateLabel, type Operation, type Overview, type Proposal, type Terms } from '@/lib/model'
-import { displayAmount, displayDate } from '@/lib/presentation'
+import { displayAmount, displayDate, displayDestination } from '@/lib/presentation'
 import { parsePayoutInstruction, type PayoutInstruction } from '@/lib/payout-instruction'
 import type { Mutate } from './projects'
 
@@ -18,7 +18,7 @@ function ReviewAmounts({ terms, unknown }: { terms: Terms; unknown: boolean }) {
   const money = (value: string | null, currency = terms.currency) => formatMoney(unknown ? null : value, currency)
   return <>
     <dl className="terms-list">
-      <div><dt>Destino</dt><dd>{terms.destination}</dd></div>
+      <div><dt>Destino</dt><dd>{displayDestination(terms.destination)}</dd></div>
       <div><dt>Débito</dt><dd>{money(terms.debit)}</dd></div>
       <div><dt>Monto recibido</dt><dd>{money(terms.receive, receiveCurrency)}</dd></div>
       {terms.receive_currency && <div><dt>Moneda de cobro</dt><dd><CurrencyLabel code={receiveCurrency} /></dd></div>}
@@ -119,7 +119,7 @@ function Review({ proposal, operation, mutate, canAdmin, unknown, timeZone }: {
           <AlertDialogDescription>Revisa el destino y los importes. No se moverá dinero real.</AlertDialogDescription>
           <dl className="terms-list">
             <div><dt>Destinatario</dt><dd>{terms.recipient}</dd></div>
-            <div><dt>Destino</dt><dd>{terms.destination}</dd></div>
+            <div><dt>Destino</dt><dd>{displayDestination(terms.destination)}</dd></div>
             <div><dt>Débito</dt><dd>{formatMoney(terms.debit, terms.currency)}</dd></div>
             <div><dt>Monto recibido</dt><dd>{formatMoney(terms.receive, terms.receive_currency ?? terms.currency)}</dd></div>
             <div><dt>Comisión</dt><dd>{formatMoney(terms.fee, terms.fee_currency ?? terms.currency)}</dd></div>
@@ -218,7 +218,7 @@ export function Payments({ data, route, mutate, unknown }: { data: Overview; rou
         <Card className="surface list-surface">{data.proposals.length === 0 ? <div className="empty-block">No hay propuestas para revisar.</div> :
           <ul className="line-items">{data.proposals.map(item => <li key={item.id} className={selected?.id === item.id ? 'selected-row' : undefined}>
             <span><a className="record-link" aria-current={item.id === selected?.id ? 'true' : undefined} href={'#/pagos/' + item.id}>{item.terms.recipient}</a>
-              <small>{data.commitments.find(row => row.id === item.commitment_id)?.concept ?? 'Propuesta demo'}</small></span>
+              <small>{data.commitments.find(row => row.id === item.commitment_id)?.concept ?? 'Propuesta'}</small></span>
             <span className="line-right"><strong>{formatMoney(unknown ? null : item.terms.debit, item.terms.currency)}</strong><small>{stateLabel[item.state]}</small></span>
           </li>)}</ul>}</Card>
       </section>

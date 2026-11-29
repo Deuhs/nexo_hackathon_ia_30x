@@ -5,32 +5,45 @@ a belo, no recibe depósitos reales, no envía dinero y no necesita un proveedor
 
 Para desarrollo usa Node 22.12 o posterior de la rama 22, o Node 24.
 
-## Abrir la demo
+## Abrir el espacio de pruebas
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Abre la URL local que imprime Vite. Sin un archivo `.env.local` la aplicación
-usa datos ficticios. En el menú, abre **Recorrido de prueba → Pagos internacionales**:
-ve a **Fondos → Recargar**, acredita 1.000 USDC ficticios y confirma los cinco pagos
-del proyecto y la nómina. Consulta la misma operación de Bruna hasta ver el comprobante.
-El ejercicio parte de cero, no guarda datos fuera de la pestaña y termina con 495 USDC
-en cuenta y 95 libres. **Pruebas de presupuesto** conserva los ejemplos de 300 y 650 USDC.
+Abre la URL local que imprime Vite. Sin variables de Supabase, Nexo usa una base
+de pruebas en el navegador. Empieza con 0 USDC y cinco compromisos por 505 USDC.
+1. En **Inicio → Recargar**, inicia y acredita 1.000 USDC. Inicio muestra
+   1.000 USDC en cuenta y 495 libres después de las reservas.
+2. En **Proyectos**, abre **Sitio editorial** o la nómina **Equipo regional**.
+   Junto a cada compromiso, elige **Preparar pago**, revisa la moneda de cobro
+   y aprueba. Para Bruna, consulta la misma operación en **Fondos → Movimientos**
+   hasta que se confirme; no se vuelve a enviar.
+3. Si completas los cinco pagos (101 USDC cada uno), quedan 495 USDC en cuenta
+   y libres. También puedes registrar colaboradores y compromisos propios.
 
-## Construir la demo con Nixpacks
+Los cambios se conservan al recargar la página en ese navegador y origen.
+No se sincronizan entre dispositivos y se pierden al borrar los datos del sitio.
+Si ya tienes un `.env.local` con Supabase configurado, Nexo abrirá el espacio
+con sesión. Para ejecutar temporalmente la versión de navegador sin modificar
+ese archivo, define `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`
+como cadenas vacías antes de iniciar Vite.
+
+## Construir Nexo con Nixpacks
 
 `nixpacks.json` fija la imagen de construcción, Node 24.22.3 y Caddy.
 El build instala desde el lockfile e incluye las dependencias opcionales de
 Linux que necesita Vite. En el contenedor, `npm start` inicia Caddy y sirve solo
 `dist/` en `PORT` (3000 si no está definido). No se necesita cambiar de builder
-ni activar Supabase para publicar la demo de solo lectura. Para desarrollar en
+ni activar Supabase para servir el espacio de pruebas en el navegador. Para desarrollar en
 local sigue siendo suficiente `npm run dev`, sin Caddy.
 
 ## Probar el flujo con Supabase local
 
 1. Inicia Docker y ejecuta `npx supabase start` desde este repositorio.
+   Si ya tienes una instancia de Nexo, usa `npx supabase migration up --local`
+   para aplicar migraciones pendientes sin reiniciar ni volver a sembrar sus datos.
 2. Nexo usa la API `http://127.0.0.1:55421` y PostgreSQL en el puerto `55422`,
    para convivir con otros proyectos que usan los puertos predeterminados.
    Copia [`.env.example`](../.env.example) como `.env.local` o actualiza la URL
@@ -86,7 +99,7 @@ El panel opcional de solo lectura se configura por separado en [Consultar belo](
 
 Las pruebas de PostgreSQL embebido simulan el contexto de autenticación.
 No sustituyen una prueba de Auth, PostgREST y sesiones concurrentes con
-Supabase local. Si Docker no arranca, usa la demo de solo lectura y deja
+Supabase local. Si Docker no arranca, usa el espacio editable en el navegador y deja
 pendiente esa verificación; no reconfigures el proyecto con un servicio remoto.
 
 Para `test:supabase`, usa una **instancia descartable y recién sembrada**. En su

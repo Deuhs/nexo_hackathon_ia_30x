@@ -6,12 +6,12 @@ Nexo ayuda a empresas a organizar pagos a freelancers por proyecto o período y 
 
 ## Ver el MVP
 
-1. Ejecute `npm ci` y `npm run dev`.
-2. Abra **Recorrido de prueba** en el menú lateral de escritorio o debajo de la cabecera en móvil. También puede entrar directamente en `/?demo=read-only#/demo`: no pide cuenta, Docker ni claves.
-3. En **Pagos internacionales**, vaya a **Fondos → Recargar**, confirme los 1.000 USDC ficticios y vuelva al recorrido. Cotice y confirme cinco pagos individuales en COP, BRL, MXN, CLP y ARS, incluidos un proyecto y una nómina. Consulte el resultado de Bruna y los comprobantes, sin reenviar el pago.
-4. En **Pruebas de presupuesto**, pruebe un débito de 300 USDC, el faltante de 50 con un débito de 650 o una cotización vencida. La demo sin sesión se reinicia al recargar la página y no llama a belo ni Supabase.
+1. Ejecute `npm ci` y `npm run dev`. Sin configuración de Supabase, abra la URL que imprime Vite: no necesita iniciar sesión, usar Docker ni configurar claves.
+2. En **Inicio** o **Fondos**, elija **Recargar**, ingrese el importe en USDC y acredite la recarga pendiente. El saldo de ambas pantallas se actualiza en la misma cuenta de prueba.
+3. En **Proyectos**, abra **Sitio editorial** o **Equipo regional** y elija **Preparar pago**. Revise el débito en USDC y el cobro en COP, BRL, MXN, CLP o ARS. Al aprobar, el comprobante se consulta desde **Fondos → Movimientos**.
+4. Para usar otros datos, abra **Proyectos → Colaboradores** o **Crear proyecto o nómina**. El espacio guarda los cambios en este navegador y origen; no los comparte entre dispositivos.
 
-Para probar el flujo persistente con autenticación, roles y proyectos, use [Supabase local](docs/LOCAL.md). La [lectura opcional de belo y el registro cifrado de prueba](docs/BELO_READ.md) son independientes del recorrido sin conexión.
+Para usar las mismas pantallas con autenticación, roles y almacenamiento en servidor, configure [Supabase local](docs/LOCAL.md). La [lectura opcional de belo](docs/BELO_READ.md) no acredita recargas ni ejecuta pagos.
 
 ## Flujo objetivo con el proveedor
 

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { demo, type Operation, type Overview } from '../../src/lib/model'
+import type { Operation, Overview } from '../../src/lib/model'
+import { demo } from './fixtures'
 
 for (const scenario of ['ready', 'expired', 'shortfall', 'uncertain'] as const) {
 test(scenario === 'expired' ? 'no envía una cotización vencida' : scenario === 'shortfall'

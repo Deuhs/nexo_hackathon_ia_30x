@@ -5,15 +5,15 @@ import { CurrencyLabel } from '@/components/currency-label'
 import { Card } from '@/components/ui/card'
 import { Panel } from '@/components/panel'
 import { stateLabel, type Operation, type Overview } from '@/lib/model'
+import { displayDestination } from '@/lib/presentation'
 import { formatMoney } from './payments'
 import type { Mutate } from './projects'
 import type { LocalBackend } from '@/lib/local-supabase'
 import { BeloFunding } from './belo-funding'
 
-export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory, mutate, readBelo, standaloneTour }: {
+export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory, mutate, readBelo }: {
   data: Overview; route: string; unknown: boolean; onDeposit: () => void; onRefresh?: () => void; focusHistory?: boolean; mutate?: Mutate
   readBelo?: LocalBackend['readBelo']
-  standaloneTour?: boolean
 }) {
   const operation = data.operations.find(item => item.id === route.split('/')[2])
   const [copied, setCopied] = useState('')
@@ -64,9 +64,8 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
     } finally { setSavingCurrency(false) }
   }
   return <>
-    <div className="page-heading"><div><h1>Fondos</h1><p>Consulta saldos de demostración y el resultado de los pagos simulados.</p></div>
+    <div className="page-heading"><div><h1>Fondos</h1><p>Consulta saldos, recarga USDC y revisa tus movimientos.</p></div>
       <Button onClick={onDeposit}><ArrowDownToLine aria-hidden="true" /> Recargar</Button></div>
-    {standaloneTour && <p className="notice">La recarga de los cinco pagos usa el saldo del recorrido, separado del ejemplo de presupuesto que ves aquí.</p>}
     <div className="home-top">
       <Card className="surface">
         <h2 className="section-heading"><span className="record-link"><Wallet size={19} aria-hidden="true" /> Saldo por moneda</span></h2>
@@ -95,7 +94,7 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
           </form> : <p>{baseCurrency || 'Sin configurar'}</p>}
         {currencyMessage && <p role={currencyMessage.error ? 'alert' : 'status'} className="small-note">{currencyMessage.text}</p>}
       </Card>
-      <Card className="surface"><h2>Rendimiento</h2><p>Sin estimación. No hay una tasa verificable en la demostración.</p></Card>
+      <Card className="surface"><h2>Rendimiento</h2><p>Sin estimación. No hay una tasa verificable.</p></Card>
     </div>
     {readBelo && (unknown ? <Card className="surface"><h2>Cuenta de belo</h2><p>No disponible</p></Card> :
       <BeloFunding key={data.company.id + ':' + data.role} companyId={data.company.id} today={data.today} cutoff={data.company.cutoff}
@@ -121,7 +120,7 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
           {operation.terms.receive_currency && <>
             <div><dt>Importe recibido</dt><dd>{formatMoney(operation.terms.receive, operation.terms.receive_currency)}</dd></div>
             <div><dt>Moneda de cobro</dt><dd><CurrencyLabel code={operation.terms.receive_currency} /></dd></div>
-            <div><dt>Destino enmascarado</dt><dd>{operation.terms.destination}</dd></div>
+            <div><dt>Destino enmascarado</dt><dd>{displayDestination(operation.terms.destination)}</dd></div>
           </>}
           <div><dt>Fecha</dt><dd>{date(operation)}</dd></div>
           <div><dt>Aprobador</dt><dd>{operation.approved_by}</dd></div>
@@ -134,7 +133,7 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
         {operation.reference && <><Button variant="outline" onClick={async () => {
           try { await navigator.clipboard.writeText(operation.reference!); setCopied('Copiado'); window.setTimeout(() => setCopied(''), 2000) }
           catch { setCopied('No se pudo copiar. Selecciona la referencia para copiarla.') }
-        }}><FileCheck aria-hidden="true" /> Copiar referencia del comprobante demo</Button>
+        }}><FileCheck aria-hidden="true" /> Copiar referencia del comprobante</Button>
           <p className="small-note" role="status">{copied}</p></>}
       </>}
     </Panel>
