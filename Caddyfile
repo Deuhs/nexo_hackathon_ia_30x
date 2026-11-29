@@ -7,5 +7,10 @@
 :{$PORT:3000} {
 	root * dist
 	encode gzip
-	file_server
+	handle /api/assistant/* {
+		reverse_proxy 127.0.0.1:{$NEXO_ASSISTANT_RELAY_PORT:3001}
+	}
+	handle {
+		file_server
+	}
 }

@@ -34,8 +34,10 @@ como cadenas vacías antes de iniciar Vite.
 
 `nixpacks.json` fija la imagen de construcción, Node 24.22.3 y Caddy.
 El build instala desde el lockfile e incluye las dependencias opcionales de
-Linux que necesita Vite. En el contenedor, `npm start` inicia Caddy y sirve solo
-`dist/` en `PORT` (3000 si no está definido). No se necesita cambiar de builder
+Linux que necesita Vite. En el contenedor, `npm start` inicia Caddy y sirve
+`dist/` en `PORT` (3000 si no está definido). Solo `/api/assistant/*` se dirige
+al servicio del asistente, que escucha en la propia máquina. Si no se configura,
+el resto de Nexo sigue funcionando. No se necesita cambiar de builder
 ni activar Supabase para servir el espacio de pruebas en el navegador. Para desarrollar en
 local sigue siendo suficiente `npm run dev`, sin Caddy.
 
