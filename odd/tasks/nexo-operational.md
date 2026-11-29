@@ -1,6 +1,6 @@
 # Nexo operational MVP in a test environment
 
-Branch: `codex/nexo-private-destinations` (baseline `ee6a3f5`). Delivery: local work-unit commits; no push or deployment for these new changes. Runners: Vitest, local Supabase and Playwright.
+Branch: `codex/nexo-visible-demo` (baseline `9a8ae46`). Delivery: local work-unit commits; no production deployment or provider operations. Runners: Vitest, local Supabase and Playwright.
 
 ## Specs
 
@@ -14,6 +14,7 @@ Branch: `codex/nexo-private-destinations` (baseline `ee6a3f5`). Delivery: local 
 - S8: «Separar el [precio público de referencia](https://api.belo.app/public/price) de la cotización aprobable.»
 - S9: «continua entonces con lo que falta en trello». Destination card outcome: «Un destino incompatible o sin ruta queda bloqueado. Los destinos no aparecen completos en el historial ni en registros técnicos.»
 - S10: «sigue con todo, debes de dejar todo realizado todo los sprint hasta que acabes». Destination card scope: «Ampliar el formulario demo para registrar destinos de forma segura y validar compatibilidad con el país, la moneda y la ruta. Mostrar destinos enmascarados en las vistas de revisión.»
+- S11: «haz todo los putso sprint no acabes hasta terminar con todo, que pasa, quiero que todo este finalizado, ademas no se ve nada en el forntend nuevo.» Implement a discoverable demonstration for the unconfigured frontend without weakening S6 and without hiding that sandbox acceptance is pending.
 
 ## Tasks
 
@@ -25,6 +26,7 @@ Branch: `codex/nexo-private-destinations` (baseline `ee6a3f5`). Delivery: local 
 - [x] T6 · S7/S9 · sequential inline · `ee19ea7`: Admin-only route check in Collaborators, without storage or disclosure of the full destination, including fail-closed responses. Risk 2 (role and destination privacy). External registration and ownership verification remain in T3.
 - [x] T7 · S3/S5/S9 · sequential inline · `33b96b1`: Local browser pilot evidence for uncertain payments, unchanged operation identity, no resend, and persistent receipt. Provider-connected pilot remains gated in T3.
 - [x] T8 · S6/S7/S9/S10 · sequential inline · `6b6af42`: server-only encrypted destination registration and masked readback with fictitious inputs; verified in the browser and an isolated database. Risk: item 2 (permissions and privacy). Provider ownership and the external pilot remain under T3.
+- [x] T9 · S2/S3/S5/S6/S11 · inline · `545220f`: demo entry and interactive fixed scenarios visible without credentials: balance and deposit example, masked destination, conversion, reserve shortfall, expiry and the simulated outcome without resend. Risk: none (additive, isolated frontend example; no changes to permissions, connected data, or the payment engine).
 
 ## Log
 
@@ -41,3 +43,6 @@ Branch: `codex/nexo-private-destinations` (baseline `ee6a3f5`). Delivery: local 
 - L11 (user request): «sigue con todo, debes de dejar todo realizado todo los sprint hasta que acabes». Trello still has seven open cards. Implement safe local work without assuming the live-capable belo connection is a sandbox. The project resolves from the correct directory but is not recognized by Engram; mirror pending.
 - L12: T8 verifies the collaborator's current country and currency and rechecks administrator membership in service-only SQL. AES-GCM seals the address with tenant/collaborator/route context; only a mask is returned. Test registration never falls back to, nor supplies data to, the real provider. RED: missing Edge module, absent SQL functions and browser controls, and a failing provider-isolation check. GREEN: 39 Vitest, 24 Playwright on desktop and emulated mobile, six disposable Docker integration results, confirmed Edge registration with real local Auth, security advisors with no findings, TypeScript and build passed. Independent Node/PGlite probes confirmed privilege and scope boundaries and found no regressions across nine baseline ordinary requests; added a currency-change regression assertion. RDD disabled/unmanaged by user preference. No push, deployment or actual payment.
 - L13: Updated and read back the evidence sections on the Trello destination-registration and pilot cards. Both remain open. Sprints 1–4 have all their cards marked complete; seven cards in Sprints 5–7 still require verified provider evidence. The disposable Docker environment was removed without touching other local instances.
+- L14 (user request): «haz todo los putso sprint no acabes hasta terminar con todo, que pasa, quiero que todo este finalizado, ademas no se ve nada en el forntend nuevo.» Confirmed local `main` was two commits ahead of the cached GitHub ref. The disconnected demo has no session-backed `readBelo`, so the protected forms are intentionally unavailable, but no visible unconfigured alternative exists. Add a separate non-executable walkthrough and recheck the external acceptance gap instead of treating the demo as a verified account.
+- L15: Observed RED for missing route access, missing deterministic state and a stale expiry callback, corrected a navigation anchor reported as a button and verified GREEN. Final local checks: 42 Vitest, 26 Playwright (PC and emulated mobile), typecheck, build and diff check. Loaded the compiled UI in Edge at 1440 and 390 px, reached conversion and reconciliation, and saw no outgoing service requests or horizontal scrolling. The UI-only simulation does not access account data, the ledger or provider credentials. RDD remains disabled/unmanaged.
+- L16: Updated and read back Trello evidence on conversion, environment verification and pilot cards. The public belo API description does not establish an account-specific sandbox and the installed tool inventory has no environment attestation. Four sprints are complete; seven externally gated cards stay open in Sprints 5–7. No provider calls, push, or deployment. A local preview was launched for immediate browser access.
