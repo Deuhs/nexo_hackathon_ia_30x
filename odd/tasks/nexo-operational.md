@@ -1,6 +1,6 @@
 # Nexo operational MVP in a test environment
 
-Branch: `codex/nexo-mvp`. Delivery: local work-unit commits; no push or deployment. Forecast: 400+ authored lines across app, SQL and tests; each coherent unit stands alone. Runners: Vitest, local Supabase and Playwright.
+Branch: `codex/nexo-belo-read` (baseline `9f70149`). Delivery: local work-unit commits; no push or deployment. Forecast: 400+ authored lines across app, server and tests; each coherent unit stands alone. Runners: Vitest, local Supabase and Playwright.
 
 ## Specs
 
@@ -10,13 +10,16 @@ Branch: `codex/nexo-mvp`. Delivery: local work-unit commits; no push or deployme
 - S4: «Si falla la conexión, mostrar saldo no disponible; nunca confundirlo con cero ni sustituirlo por un saldo ficticio.»
 - S5: «probar que 300 USDC dejan 700 en cuenta y 300 libres; que 650 se bloquean por un faltante de 50; y que una cotización vencida, una doble confirmación o una respuesta incierta no generan un envío indebido. Verificar el recorrido en PC y móvil.»
 - S6: «distinguir pruebas simuladas de pruebas con belo. Las tarjetas que dependan de un entorno externo siguen abiertas hasta tener evidencia de ese entorno. No desplegar ni habilitar pagos reales.»
+- S7: «Preparar un adaptador de belo del lado servidor, separado del simulador y con acceso por empresa. Conservar `COLt` como código del proveedor y validar moneda, red, destino, límites y comisión. Mostrar datos de depósito solo a usuarios autorizados. Si falla la consulta, mostrar «No disponible», nunca cero ni un saldo simulado. Usar respuestas ficticias con la misma estructura del MCP en las pruebas del repositorio.»
+- S8: «Separar el [precio público de referencia](https://api.belo.app/public/price) de la cotización aprobable.»
 
 ## Tasks
 
 - [x] T1 · S1/S4/S5 · inline · `c61f5b5`: Local server funding adapter and persisted base currency; no external provider fallback. Risk 2 (company permissions). Four expected RED failures → 16 payment checks green; integration and browser checks passed.
-- [ ] T2 · S2/S5 · delegated, blocked · The configured writer model is unavailable. Local expired-proposal SQL protection has a regression test; quote presentation, assistant expansion and yield calculation are still open. Do not invent a rate or payment path.
+- [x] T2 · S2/S5/S8 · sequential inline · `9b2b6c2` for quote presentation, expiry and assistant; `dee1771` for market reference/yield separate from approval and budget. External quotes remain in T3.
 - [ ] T3 · S1–S3 · blocked externally · Account environment, real deposit/destination validation, quotes, payout and reconciliation require independently verified, authorized testing with no real funds.
-- [ ] T4 · S5/S6 · inline · Initial local verification and Trello evidence posted; later app and authorized external behaviors remain unverified. Close only validated cards.
+- [x] T4 · S5/S6 · inline · Current local verification and Trello evidence read back; external pilot still unverified under T3.
+- [x] T5 · S4/S7 · inline · `dee1771` scoped, read-only Edge Function and transport with deterministic fixtures. Risk 2 (company data and configured bearer token).
 
 ## Log
 
@@ -25,3 +28,6 @@ Branch: `codex/nexo-mvp`. Delivery: local work-unit commits; no push or deployme
 - L3: 24 Vitest checks, TypeScript and build passed. Browser suite passed 16, plus both new funding checks (PC and emulated mobile, loopback responses intercepted). Six local integration results with real Supabase Auth/PostgREST passed on an isolated Docker instance; security advisors reported no warnings or errors. No modifications to either existing local Supabase project. An independent verifier confirmed the grant/authorization seam and test assertions by static inspection. Supabase security and role evidence is local only.
 - L4: For an existing local Nexo stack, run `npx supabase migration up` from this repository without `--remote`, then reload the app and use Fondos → Moneda base. The migration adds a nullable company preference and leaves balances, reservations and operations intact.
 - L5: Trello readback shows one additional completion (Configurar moneda base de la empresa) and nine operational cards still open. Four cards received verified, non-duplicate evidence notes. The assigned Sprint 6 writer model was unavailable; no substitute wrote on its behalf. Windows application control blocked native review; the independent risk-2 verification and parent's spot check passed. No belo account reads, real transfers, remote Supabase, push or deployment.
+- L6: The user requests «PLEASE IMPLEMENT THIS PLAN: # Nexo: completar los sprints 5 a 7 con el MCP de belo». A read-only MCP observation established the public method shapes for balances, deposit network data and transfer network eligibility. No real account data are stored in the repo. Start with a single explicitly configured company and a read-only server boundary; no real environment or connector configured by default. CodeGraph now initializes; Engram transport remains unavailable.
+- L7: Followed the requested implementation order; worked sequentially on provider boundary, then quotation/assistant/insights. Funding commit `dee1771` keeps transport, authorization, UI, docs and tests together despite exceeding the advisory slice size. RED observed for missing server/transport modules, missing provider panel, missing expiry/warning and unrecognized assistant phrases. A disposable Docker Edge smoke returned 503 for the authenticated configured company with no provider, and 403 for another company. Verified public market feed without account credentials; fixture rates and amounts are invented. Never sent an operation.
+- L8: Final Vitest 34/34, Playwright 22/22 on PC and emulated mobile, typecheck and build passed. Browser fixtures checked USDC 300 → 700/300 and USDC 650 → shortfall 50, plus stale quotes, provider deposits, market reference and failed reads. Independent static risk-2 inspection found no concrete blocker; its isolated test run was incomplete due a Windows temp path containing `#` (parent ran the tests and the actual disposable Supabase boundary). Receipt-driven development remained disabled/unmanaged by user global setting. Trello contains separate local and real-read evidence, with assistant and yield completed and seven cards still open. No app connection to an external account, remote Supabase, push, deploy or real payment.
