@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowLeft, FolderOpen, Plus, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { CurrencyLabel } from '@/components/currency-label'
 import { Card } from '@/components/ui/card'
 import { Panel } from '@/components/panel'
 import { displayAmount, displayDate } from '@/lib/presentation'
-import { stateLabel, type CommitmentInput, type Overview, type Project } from '@/lib/model'
+import { stateLabel, type Collaborator, type CommitmentInput, type Overview, type Project } from '@/lib/model'
+import { isLocalCurrency, localCurrencyFor } from '@/lib/currency-catalog'
 import type { LocalBackend } from '@/lib/local-supabase'
 import { DestinationCheck } from './destination-check'
 
@@ -22,9 +24,12 @@ function ReadOnly() {
   return <p className="notice">Vista de demostración en solo lectura. Inicia Supabase local y abre una sesión de administrador para guardar.</p>
 }
 
-function CollaboratorForm({ mutate, onSaved }: { mutate?: Mutate; onSaved: (id: string) => void }) {
+function CollaboratorForm({ mutate, onSaved }: { mutate?: Mutate; onSaved: (id: string, currency: string) => void }) {
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  const [country, setCountry] = useState('CO')
+  const [currency, setCurrency] = useState('USDC')
+  const suggested = localCurrencyFor(country)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!mutate || pending) return
@@ -32,10 +37,11 @@ function CollaboratorForm({ mutate, onSaved }: { mutate?: Mutate; onSaved: (id: 
     setPending(true)
     setError('')
     try {
-      onSaved(await mutate<string>('nexo_add_collaborator', {
+      const id = await mutate<string>('nexo_add_collaborator', {
         p_name: fields.get('name'), p_country: fields.get('country'),
         p_currency: fields.get('currency'), p_demo_suffix: fields.get('suffix'),
-      }))
+      })
+      onSaved(id, currency)
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'No se pudo registrar.') }
     finally { setPending(false) }
   }
@@ -43,9 +49,15 @@ function CollaboratorForm({ mutate, onSaved }: { mutate?: Mutate; onSaved: (id: 
   return <form className="fields" onSubmit={submit}>
     <label>Nombre<input name="name" required maxLength={120} autoComplete="off" /></label>
     <div className="field-grid">
-      <label>País (código de dos letras)<input name="country" required pattern="[A-Za-z]{2}" defaultValue="CO" /></label>
-      <label>Moneda de cobro<input name="currency" required pattern="[A-Za-z]{3,8}" defaultValue="USDC" /></label>
+      <label>País (código de dos letras)<input name="country" required pattern="[A-Za-z]{2}" maxLength={2}
+        value={country} onChange={event => setCountry(event.target.value.toUpperCase())} /></label>
+      <label>Moneda de cobro<input name="currency" required pattern="[A-Za-z]{3,8}" maxLength={8}
+        value={currency} onChange={event => setCurrency(event.target.value.toUpperCase())} /></label>
     </div>
+    {suggested && suggested !== currency && <div className="actions">
+      <span className="small-note">Moneda local sugerida: {suggested}. La ruta se valida al preparar el pago.</span>
+      <Button type="button" size="sm" variant="outline" onClick={() => setCurrency(suggested)}>Usar {suggested}</Button>
+    </div>}
     <label>Terminación ficticia (2 a 4 caracteres)<input name="suffix" required pattern="[A-Za-z0-9]{2,4}" autoComplete="off" /></label>
     <p className="small-note">No ingreses una dirección de pago real.</p>
     {error && <p className="notice error" role="alert">{error}</p>}
@@ -62,15 +74,31 @@ function ProjectForm({ data, project, mutate }: { data: Overview; project?: Proj
   function update(index: number, patch: Partial<CommitmentInput>) {
     setRows((prior) => prior.map((row, position) => position === index ? { ...row, ...patch } : row))
   }
+  function selectPerson(index: number, collaborator?: Pick<Collaborator, 'id' | 'currency'>) {
+    const previous = rows[index]
+    const receives = collaborator?.currency && isLocalCurrency(collaborator.currency) ? collaborator.currency : undefined
+    update(index, { collaborator_id: collaborator?.id ?? '', currency: receives ? 'USDC' : collaborator?.currency ?? 'USDC',
+      amount: receives || previous?.receive_currency ? '' : previous?.amount ?? '',
+      receive_currency: receives, receive_amount: receives ? '' : undefined })
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!mutate || pending) return
     const fields = new FormData(event.currentTarget)
-    const entries = rows.map((row) => ({ ...row, amount: row.amount.replace(',', '.') }))
+    const entries = rows.map((row) => ({ ...row, amount: row.amount.replace(',', '.'),
+      receive_amount: row.receive_amount?.replace(',', '.') }))
     const invalid = entries.findIndex((row) => !/^[0-9]{1,14}(\.[0-9]{1,6})?$/.test(row.amount) || !/[1-9]/.test(row.amount))
     if (invalid >= 0) {
       setError('Ingresa un importe positivo de hasta seis decimales.')
       document.getElementById('commitment-amount-' + invalid)?.focus()
+      return
+    }
+    const invalidReceive = entries.findIndex(row => row.receive_currency &&
+      (!row.receive_amount || !/[1-9]/.test(row.receive_amount) ||
+        !(row.receive_currency === 'CLP' ? /^[0-9]{1,14}$/ : /^[0-9]{1,14}(\.[0-9]{1,2})?$/).test(row.receive_amount)))
+    if (invalidReceive >= 0) {
+      setError('Ingresa un importe de cobro positivo: pesos chilenos sin decimales y las demás monedas con hasta dos.')
+      document.getElementById('commitment-receive-' + invalidReceive)?.focus()
       return
     }
     setPending(true)
@@ -97,18 +125,24 @@ function ProjectForm({ data, project, mutate }: { data: Overview; project?: Proj
       {rows.map((row, index) => <fieldset key={index} className="commitment-fields">
         <legend>Compromiso {index + 1}</legend>
         <div className="field-grid">
-          <label>Colaborador<select required value={row.collaborator_id} onChange={event => {
-            const collaborator = data.collaborators.find((person) => person.id === event.target.value)
-            update(index, { collaborator_id: event.target.value, currency: collaborator?.currency ?? row.currency })
-          }}><option value="">Selecciona un colaborador</option>{data.collaborators.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
+          <label>Colaborador<select required value={row.collaborator_id}
+            onChange={event => selectPerson(index, data.collaborators.find(person => person.id === event.target.value))}>
+            <option value="">Selecciona un colaborador</option>{data.collaborators.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+          </select></label>
           <Button type="button" variant="outline" className="align-end" onClick={() => setInlinePerson(index)}><Plus aria-hidden="true" /> Nuevo colaborador</Button>
         </div>
         <label>Concepto<input value={row.concept} required maxLength={160} onChange={event => update(index, { concept: event.target.value })} /></label>
         <div className="field-grid">
           <label>Vencimiento<input type="date" required value={row.due_date} onChange={event => update(index, { due_date: event.target.value })} /></label>
-          <label>Importe<input id={'commitment-amount-' + index} inputMode="decimal" required value={row.amount} onChange={event => update(index, { amount: event.target.value })} /></label>
-          <label>Moneda<input required pattern="[A-Z]{3,8}" value={row.currency} onChange={event => update(index, { currency: event.target.value.toUpperCase() })} /></label>
+          <label>{row.receive_currency ? 'Tope de débito en USDC' : 'Importe'}
+            <input id={'commitment-amount-' + index} inputMode="decimal" required value={row.amount} onChange={event => update(index, { amount: event.target.value })} />
+          </label>
+          {row.receive_currency ? <label>Importe que recibe ({row.receive_currency})
+            <input id={'commitment-receive-' + index} required inputMode={row.receive_currency === 'CLP' ? 'numeric' : 'decimal'}
+              value={row.receive_amount ?? ''} onChange={event => update(index, { receive_amount: event.target.value })} />
+          </label> : <label>Moneda<input required pattern="[A-Z]{3,8}" value={row.currency} onChange={event => update(index, { currency: event.target.value.toUpperCase() })} /></label>}
         </div>
+        {row.receive_currency && <p className="small-note">El tope reserva USDC e incluye la comisión. No se envían fondos al guardar.</p>}
         {rows.length > 1 && <Button type="button" variant="ghost" onClick={() => setRows(prior => prior.filter((_, position) => position !== index))}>Quitar compromiso {index + 1}</Button>}
       </fieldset>)}
       {error && <p className="notice error" role="alert">{error}</p>}
@@ -118,19 +152,20 @@ function ProjectForm({ data, project, mutate }: { data: Overview; project?: Proj
       </div>
     </form>}
     <Panel title="Nuevo colaborador" description="Registra un destino de demostración sin perder este borrador." open={inlinePerson !== null} onClose={() => setInlinePerson(null)}>
-      <CollaboratorForm mutate={mutate} onSaved={id => {
-        if (inlinePerson !== null) update(inlinePerson, { collaborator_id: id })
+      <CollaboratorForm mutate={mutate} onSaved={(id, currency) => {
+        if (inlinePerson !== null) selectPerson(inlinePerson, { id, currency })
         setInlinePerson(null)
       }} />
     </Panel>
   </>
 }
 
-function amountSummary(rows: Array<{ amount: string; currency: string }>) {
+function amountSummary(rows: CommitmentInput[]) {
   const totals = new Map<string, bigint>()
   for (const row of rows) {
-    const [whole = '0', fraction = ''] = row.amount.split('.')
-    totals.set(row.currency, (totals.get(row.currency) ?? 0n) + BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, '0')))
+    const [whole = '0', fraction = ''] = (row.receive_amount ?? row.amount).split('.')
+    const currency = row.receive_currency ?? row.currency
+    totals.set(currency, (totals.get(currency) ?? 0n) + BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, '0')))
   }
   return [...totals].map(([currency, quantity]) => displayAmount(
     (quantity / 1_000_000n) + '.' + (quantity % 1_000_000n).toString().padStart(6, '0'), currency,
@@ -155,7 +190,7 @@ export function Projects({ data, route, mutate, readBelo }: {
     <Card className="surface list-surface">{data.collaborators.length === 0 ? <div className="empty-block">Todavía no hay colaboradores registrados.</div> :
       <ul className="line-items">{data.collaborators.map(person => <li key={person.id}>
         <span><strong>{person.name}</strong><small>{person.country} · {person.destination}</small></span>
-        <span className="line-right">{person.currency}
+        <span className="line-right"><CurrencyLabel code={person.currency} />
           {readBelo && data.role === 'admin' && <Button type="button" variant="outline" size="sm"
             aria-label={'Validar destino de ' + person.name} onClick={() => setCheckingId(person.id)}>Validar destino</Button>}
         </span>
@@ -187,7 +222,10 @@ export function Projects({ data, route, mutate, readBelo }: {
         {rows.map(row => { const proposal = data.proposals.find(item => item.commitment_id === row.id); return <li key={row.id}>
           <span><strong>{data.collaborators.find(person => person.id === row.collaborator_id)?.name}</strong><small>{row.concept} · {displayDate(row.due_date)}</small>
             {proposal && <a className="inline-link" href={row.state === 'realized' ? '#/fondos' : '#/pagos/' + proposal.id}>{row.state === 'realized' ? 'Ver movimiento' : 'Ver propuesta'}</a>}</span>
-          <span className="line-right"><strong>{displayAmount(row.amount, row.currency)}</strong><small>{stateLabel[row.state]}</small></span>
+          <span className="line-right"><strong>{displayAmount(row.receive_amount ?? row.amount, row.receive_currency ?? row.currency)}</strong>
+            {row.receive_currency && <small>Tope programado: {displayAmount(row.amount, row.currency)}</small>}
+            <small>{stateLabel[row.state]}</small>
+          </span>
         </li> })}
       </ul>}</Card>
     </>

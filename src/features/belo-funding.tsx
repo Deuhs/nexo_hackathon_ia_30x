@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { CurrencyLabel } from '@/components/currency-label'
 import type { BeloBalances, BeloDeposits, LocalBackend } from '@/lib/local-supabase'
 import { displayAmount } from '@/lib/presentation'
 import { estimateYield, loadMarketReference, type MarketReference } from '@/lib/funding-insights'
@@ -43,7 +44,7 @@ export function BeloFunding({ companyId, canDeposit, read, today, cutoff }: {
       {error && <p role="alert">No disponible</p>}
       {balances?.length === 0 && <p>No hay saldos informados por belo.</p>}
       {balances && balances.length > 0 && <ul className="line-items">{balances.map(balance => <li key={balance.currency}>
-        <strong>{displayAmount(balance.available, balance.currency)}</strong>
+        <span><CurrencyLabel code={balance.currency} /><strong>{displayAmount(balance.available, balance.currency)}</strong></span>
         {canDeposit && <Button type="button" size="sm" variant="ghost" disabled={busy}
           aria-label={'Ver datos de depósito de ' + balance.currency} onClick={() => void load(balance.currency)}>Ver depósito</Button>}
       </li>)}</ul>}

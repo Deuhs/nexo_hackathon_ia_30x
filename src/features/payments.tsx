@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { CurrencyLabel } from '@/components/currency-label'
 import { Card } from '@/components/ui/card'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { stateLabel, type Operation, type Overview, type Proposal, type Terms } from '@/lib/model'
@@ -20,7 +21,8 @@ function ReviewAmounts({ terms, unknown }: { terms: Terms; unknown: boolean }) {
       <div><dt>Destino</dt><dd>{terms.destination}</dd></div>
       <div><dt>Débito</dt><dd>{money(terms.debit)}</dd></div>
       <div><dt>Monto recibido</dt><dd>{money(terms.receive, receiveCurrency)}</dd></div>
-      <div><dt>Comisión</dt><dd>{money(terms.fee, terms.fee_currency ?? terms.currency)}</dd></div>
+      {terms.receive_currency && <div><dt>Moneda de cobro</dt><dd><CurrencyLabel code={receiveCurrency} /></dd></div>}
+      <div><dt>{terms.receive_currency ? 'Comisión incluida' : 'Comisión'}</dt><dd>{money(terms.fee, terms.fee_currency ?? terms.currency)}</dd></div>
       <div><dt>Tasa de conversión</dt><dd>{receiveCurrency === terms.currency ? 'No aplica' :
         !unknown && terms.rate ? '1 ' + terms.currency + ' = ' + money(terms.rate, receiveCurrency) : 'No disponible'}</dd></div>
       <div><dt>Ruta</dt><dd>{terms.route ?? 'Sin ruta compatible'}</dd></div>
@@ -97,6 +99,9 @@ function Review({ proposal, operation, mutate, canAdmin, unknown, timeZone }: {
     <dl className="terms-list"><div><dt>Vencimiento</dt><dd>{expiryLabel}</dd></div></dl>
     {!operation && expired && <p className="notice warning" role="status">La cotización venció. Prepara otra propuesta antes de aprobar.</p>}
     {!operation && missingRate && <p className="notice warning" role="status">Falta una tasa verificable para esta conversión.</p>}
+    {!operation && terms.block_reason === 'cap' && terms.debit_cap && <p className="notice warning" role="status">
+      El débito supera el tope reservado de {formatMoney(terms.debit_cap, terms.currency)}. No se puede aprobar.
+    </p>}
     {terms.shortfall && terms.shortfall !== '0' && !unknown && <p className="notice warning" role="status">
       Faltan {formatMoney(terms.shortfall, terms.currency)} para proteger el corte. <a className="inline-link" href="#/fondos">Ver fondos</a>
     </p>}
@@ -195,7 +200,8 @@ export function Payments({ data, route, mutate, unknown }: { data: Overview; rou
       <Card className="surface list-surface">{candidates.length === 0 ? <div className="empty-block">No hay compromisos pendientes para preparar.</div> :
         <ul className="line-items">{candidates.map(item => <li key={item.id}>
           <span><strong>{data.collaborators.find(person => person.id === item.collaborator_id)?.name}</strong><small>{item.concept} · {displayDate(item.due_date)}</small></span>
-          <span className="line-right"><strong>{formatMoney(unknown ? null : item.amount, item.currency)}</strong>
+          <span className="line-right"><strong>{formatMoney(unknown ? null : item.receive_amount ?? item.amount, item.receive_currency ?? item.currency)}</strong>
+            {item.receive_currency && <small>Tope: {formatMoney(unknown ? null : item.amount, item.currency)}</small>}
             {mutate && <Button disabled={working} variant="ghost" onClick={() => void prepare(item.id)}>Preparar <ArrowRight aria-hidden="true" /></Button>}</span>
         </li>)}</ul>}</Card>
     </>

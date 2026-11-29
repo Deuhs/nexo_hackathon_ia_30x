@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDownToLine, ArrowUpRight, FileCheck, Wallet } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { CurrencyLabel } from '@/components/currency-label'
 import { Card } from '@/components/ui/card'
 import { Panel } from '@/components/panel'
 import { stateLabel, type Operation, type Overview } from '@/lib/model'
@@ -9,9 +10,10 @@ import type { Mutate } from './projects'
 import type { LocalBackend } from '@/lib/local-supabase'
 import { BeloFunding } from './belo-funding'
 
-export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory, mutate, readBelo }: {
+export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory, mutate, readBelo, standaloneTour }: {
   data: Overview; route: string; unknown: boolean; onDeposit: () => void; onRefresh?: () => void; focusHistory?: boolean; mutate?: Mutate
   readBelo?: LocalBackend['readBelo']
+  standaloneTour?: boolean
 }) {
   const operation = data.operations.find(item => item.id === route.split('/')[2])
   const [copied, setCopied] = useState('')
@@ -64,16 +66,20 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
   return <>
     <div className="page-heading"><div><h1>Fondos</h1><p>Consulta saldos de demostración y el resultado de los pagos simulados.</p></div>
       <Button onClick={onDeposit}><ArrowDownToLine aria-hidden="true" /> Recargar</Button></div>
+    {standaloneTour && <p className="notice">La recarga de los cinco pagos usa el saldo del recorrido, separado del ejemplo de presupuesto que ves aquí.</p>}
     <div className="home-top">
       <Card className="surface">
         <h2 className="section-heading"><span className="record-link"><Wallet size={19} aria-hidden="true" /> Saldo por moneda</span></h2>
         {data.funding?.source === 'simulator' && <p className="small-note">Fuente: simulador local.</p>}
         {data.funds.length === 0 ? <p className="notice">No hay un saldo verificable.</p> : data.funds.map(fund =>
-          <dl key={fund.currency} className="terms-list">
+          <section key={fund.currency}>
+            <CurrencyLabel code={fund.currency} />
+            <dl className="terms-list">
             <div><dt>Saldo en cuenta</dt><dd>{formatMoney(unknown ? null : fund.balance, fund.currency)}</dd></div>
             <div><dt>Compromisos protegidos</dt><dd>{formatMoney(unknown ? null : fund.reserved, fund.currency)}</dd></div>
             <div><dt>Saldo libre</dt><dd>{formatMoney(unknown ? null : fund.free, fund.currency)}</dd></div>
-          </dl>)}
+            </dl>
+          </section>)}
         <h3>Moneda base</h3>
         <p className="small-note">Se muestra en Inicio. No convierte ni mueve fondos.</p>
         {mutate && !unknown && data.funding?.source === 'simulator' && data.funds.length > 0 ?
@@ -100,7 +106,10 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
         ? <div className="empty-block"><strong>Todavía no hay movimientos.</strong><p>Los resultados de las aprobaciones aparecerán aquí.</p><a href="#/pagos">Ver aprobaciones</a></div>
         : <ul className="line-items">{data.operations.map(item => <li key={item.id}>
           <span><a className="record-link" href={'#/fondos/' + item.id}><ArrowUpRight size={16} aria-hidden="true" />{item.terms.recipient}</a><small>{date(item)}</small></span>
-          <span className="line-right"><strong>{formatMoney(item.terms.debit, item.terms.currency)}</strong><small>{stateLabel[item.state]}</small></span>
+          <span className="line-right"><strong>{formatMoney(item.terms.debit, item.terms.currency)}</strong>
+            {item.terms.receive_currency && <small>Recibe {formatMoney(item.terms.receive, item.terms.receive_currency)}</small>}
+            <small>{stateLabel[item.state]}</small>
+          </span>
         </li>)}</ul>}</Card>
     </section>
     <Panel title="Detalle de movimiento" description="Este registro corresponde a una simulación." open={!!operation} onClose={close}>
@@ -108,7 +117,12 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
         <dl className="terms-list">
           <div><dt>Estado</dt><dd>{stateLabel[operation.state]}</dd></div>
           <div><dt>Destinatario</dt><dd>{operation.terms.recipient}</dd></div>
-          <div><dt>Importe</dt><dd>{formatMoney(operation.terms.debit, operation.terms.currency)}</dd></div>
+          <div><dt>{operation.terms.receive_currency ? 'Débito total' : 'Importe'}</dt><dd>{formatMoney(operation.terms.debit, operation.terms.currency)}</dd></div>
+          {operation.terms.receive_currency && <>
+            <div><dt>Importe recibido</dt><dd>{formatMoney(operation.terms.receive, operation.terms.receive_currency)}</dd></div>
+            <div><dt>Moneda de cobro</dt><dd><CurrencyLabel code={operation.terms.receive_currency} /></dd></div>
+            <div><dt>Destino enmascarado</dt><dd>{operation.terms.destination}</dd></div>
+          </>}
           <div><dt>Fecha</dt><dd>{date(operation)}</dd></div>
           <div><dt>Aprobador</dt><dd>{operation.approved_by}</dd></div>
           <div><dt>Referencia</dt><dd>{operation.reference ?? 'Sin referencia confirmada'}</dd></div>

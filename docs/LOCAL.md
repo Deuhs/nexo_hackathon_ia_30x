@@ -1,7 +1,7 @@
 # Ejecutar Nexo en local
 
-Nexo es una demostración de compromisos y pagos simulados. No recibe depósitos, no
-envía dinero, no llama a proveedores de IA y no se conecta a belo.
+Nexo demuestra compromisos, recargas y pagos simulados. Por defecto no se conecta
+a belo, no recibe depósitos reales, no envía dinero y no necesita un proveedor de IA.
 
 Para desarrollo usa Node 22.12 o posterior de la rama 22, o Node 24.
 
@@ -13,8 +13,11 @@ npm run dev
 ```
 
 Abre la URL local que imprime Vite. Sin un archivo `.env.local` la aplicación
-usa datos ficticios de solo lectura: puedes recorrer las cuatro vistas y
-revisar una propuesta de ejemplo sin iniciar sesión.
+usa datos ficticios. En el menú, abre **Recorrido de prueba → Pagos internacionales**:
+ve a **Fondos → Recargar**, acredita 1.000 USDC ficticios y confirma los cinco pagos
+del proyecto y la nómina. Consulta la misma operación de Bruna hasta ver el comprobante.
+El ejercicio parte de cero, no guarda datos fuera de la pestaña y termina con 495 USDC
+en cuenta y 95 libres. **Pruebas de presupuesto** conserva los ejemplos de 300 y 650 USDC.
 
 ## Construir la demo con Nixpacks
 
@@ -54,6 +57,20 @@ Los destinos solo aceptan una terminación ficticia. Confirmar una propuesta no
 contacta a un proveedor. La base local valida el rol y el presupuesto y registra
 un único resultado. Si queda en conciliación, el importe sigue protegido y
 consultar Movimientos no reenvía el pago.
+
+## Recarga y pagos locales persistentes
+
+1. Aplica las migraciones con `npx supabase migration up` (sin `--remote`) si la instancia
+   de Nexo ya existía. No restablezcas la base para probarlo: se conservan las propuestas y el saldo anterior.
+2. Entra como administrador y abre **Fondos → Recargar**. Inicia la recarga de
+   1.000 USDC y confirme la misma referencia. El historial queda en ese panel.
+3. En **Proyectos → Colaboradores**, registra una persona y selecciona la moneda
+   sugerida por país. Luego cree un proyecto o nómina: al elegir esa persona,
+   indica el importe que recibe y el tope de débito en USDC que quieres reservar.
+   Ejemplo: **500 BRL** con un tope de **102 USDC**. La cotización ficticia debita
+   101 USDC, incluida la comisión de 1 USDC. Un tope de 100 bloquea ese pago.
+4. Prepara y confirma desde **Pagos**. **Fondos → Movimientos** muestra cuánto
+   salió en USDC y cuánto recibió la persona.
 
 ## Verificación
 

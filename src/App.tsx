@@ -8,6 +8,7 @@ import { Shell, useRoute } from '@/components/shell'
 import { Button } from '@/components/ui/button'
 import { initialLocalTour, localTourReducer } from '@/lib/local-payout-journey'
 import { LocalTourDeposit } from '@/features/local-payout-journey'
+import { PersistentDeposit } from '@/features/persistent-deposit'
 
 const Projects = lazy(() => import('@/features/projects').then(module => ({ default: module.Projects })))
 const Payments = lazy(() => import('@/features/payments').then(module => ({ default: module.Payments })))
@@ -143,7 +144,8 @@ export function App() {
     cutoff: data?.company.cutoff ?? demo.company.cutoff,
     upcoming: (data?.commitments ?? []).filter(row => row.state !== 'realized').slice(0, 5).map(row => ({
       id: row.id, name: data?.collaborators.find(person => person.id === row.collaborator_id)?.name ?? 'Colaborador',
-      concept: row.concept, amount: unknown ? null : row.amount, date: row.due_date, currency: row.currency,
+      concept: row.concept, amount: unknown ? null : row.receive_amount ?? row.amount,
+      date: row.due_date, currency: row.receive_currency ?? row.currency,
     })),
   }
   const openDeposit = () => setPanel('deposit')
@@ -169,7 +171,7 @@ export function App() {
           readBelo={adminMutate ? readBelo : undefined} />}
         {view.startsWith('/pagos') && <Payments data={data} route={view} mutate={mutate} unknown={unknown} />}
         {view.startsWith('/fondos') && <Funds data={data} route={view} unknown={unknown} onDeposit={openDeposit} onRefresh={backend ? refresh : undefined} focusHistory={route.endsWith('#movimientos')} mutate={adminMutate}
-          readBelo={readBelo} />}
+          readBelo={readBelo} standaloneTour={!configured} />}
         {view === '/demo' && <DemoJourney tour={localTour} updateTour={dispatchTour} standalone={!configured} />}
         {view !== '/' && view !== '/demo' && !/^\/(proyectos|pagos|fondos)(\/|$)/.test(view) && <><h1>Página no encontrada</h1><a className="inline-link" href="#/">Volver a Inicio</a></>}
       </Suspense>}
@@ -183,7 +185,10 @@ export function App() {
         {panel === 'deposit' ? <><dl className="terms-list">
           <div><dt>Fuente de fondos</dt><dd>{!unknown && data?.funding?.source === 'simulator' ? 'Simulador local' : 'No disponible'}</dd></div>
           <div><dt>Red o ruta</dt><dd>{!unknown && data?.funding?.deposits === 'disabled' ? 'No habilitada' : 'No disponible'}</dd></div>
-        </dl>{!configured && <LocalTourDeposit state={localTour} dispatch={dispatchTour} onContinue={() => setPanel(null)} />}</> : backend && data && <Button variant="outline" onClick={async () => {
+        </dl>
+          {!configured && <LocalTourDeposit state={localTour} dispatch={dispatchTour} onContinue={() => setPanel(null)} />}
+          {backend && data && <PersistentDeposit key={data.company.id} backend={backend} companyId={data.company.id} mutate={adminMutate} />}
+        </> : backend && data && <Button variant="outline" onClick={async () => {
           try { const { error: logoutError } = await backend.auth.signOut({ scope: 'local' }); if (logoutError) throw logoutError
             setData(null); setPanel(null); setStale(false); setError('') }
           catch (failure) { setError(errorText(failure)) }

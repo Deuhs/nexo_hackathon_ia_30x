@@ -70,7 +70,7 @@ export function LocalPayoutJourney({ state, dispatch, standalone }: Props & { st
         <h2>{group.title}</h2>
         <ul className="line-items">
           {localPayouts.filter(payout => payout.group === group.kind).map(payout => <li key={payout.id}>
-            <span><strong>{payout.name} · {payout.country}</strong><CurrencyLabel code={payout.currency} />
+            <span className="local-tour-person"><strong>{payout.name} · {payout.country}</strong><CurrencyLabel code={payout.currency} />
               <small>{payout.destination} · Recibe {money(localReceive(payout), payout.currency)}</small></span>
             <Button variant="outline" size="sm" disabled={state.deposit !== 'confirmed' || !!state.operations[payout.id]}
               aria-label={'Cotizar para ' + payout.name} onClick={() => dispatch({ type: 'quote', id: payout.id, now: Date.now() })}>

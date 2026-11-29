@@ -3,12 +3,16 @@ import { addDays, dateKey } from './presentation'
 export type Company = { id: string; name: string; time_zone: string; cutoff: string; base_currency?: string | null }
 export type Project = { id: string; name: string; kind: 'project' | 'payroll'; period: string | null }
 export type Collaborator = { id: string; name: string; country: string; currency: string; destination: string }
-export type CommitmentInput = { collaborator_id: string; concept: string; due_date: string; amount: string; currency: string }
+export type CommitmentInput = {
+  collaborator_id: string; concept: string; due_date: string; amount: string; currency: string
+  receive_currency?: string | null; receive_amount?: string | null
+}
 export type Commitment = CommitmentInput & { id: string; project_id: string; state: 'pending' | 'realized' | 'reconciling' }
 export type Funds = { currency: string; balance: string; reserved: string; free: string }
 export type Terms = {
-  recipient: string; destination: string; currency: string; debit: string; receive: string; fee: string;
-  receive_currency?: string; fee_currency?: string; rate?: string;
+  recipient: string; destination: string; currency: string; debit: string | null; receive: string; fee: string | null;
+  receive_currency?: string; fee_currency?: string; rate?: string | null;
+  debit_cap?: string; block_reason?: 'route' | 'cap' | null
   route: string | null; cutoff: string; balance: string | null; protected: string; balance_after: string | null;
   free_after: string | null; shortfall: string | null; eligible: boolean
 }

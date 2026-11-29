@@ -26,6 +26,12 @@ La aplicación conserva el presupuesto y las aprobaciones en el simulador. El pa
 
 Las pruebas del repositorio usan respuestas artificiales con la estructura del MCP. Una consulta previa del MCP no valida la autenticación de la aplicación contra belo, ni demuestra la existencia de un entorno aislado para pagos.
 
+## Monedas y límites de la demo
+
+- Las recargas persistentes y los pagos locales son simulados. Las cinco monedas de cobro (COP, BRL, MXN, CLP y ARS) no equivalen a sus tokens de Twin. La empresa recarga y debita USDC, nunca una moneda de destino.
+- El [endpoint público de precios de belo](https://api.belo.app/public/price) no devuelve iconos en su esquema verificado. Nexo usa el SVG de USDC del [kit oficial de Circle](https://www.circle.com/pressroom) y etiquetas de código para los tokens sin un recurso autorizado. Las marcas son propiedad de sus respectivos titulares.
+- Pix BRL y retiro ARS son candidatos de prueba por el contrato del MCP, no rutas habilitadas en la app. Antes de enlazar cualquiera, se exige una cuenta de pruebas verificable, un débito totalmente en USDC y aprobación de las condiciones exactas. Debe confirmarse el estado de la misma operación, sin reenviar. COP, MXN y CLP solo tienen cobertura simulada.
+
 ## Registro ficticio de destinos
 
 El registro es optativo y separado del historial de pagos. No consulta a belo: usa límites, redes y saldos de prueba, incluso si **Comprobar destino** está conectado a un proveedor. El país admitido para esta prueba local es Colombia (`CO`) y las monedas son USDC y COLt. Estos límites no describen la cobertura real de belo.

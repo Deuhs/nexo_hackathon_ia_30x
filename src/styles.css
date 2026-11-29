@@ -184,6 +184,7 @@ main:focus { outline: none; }
 .local-tour-switch [aria-pressed='true'] { background: var(--selection); color: var(--selection-ink); }
 .local-tour .line-items li { flex-wrap: wrap; row-gap: 8px; }
 .local-tour .line-items li > :first-child { min-width: 0; }
+.local-tour-person { display: grid; justify-items: start; gap: 3px; }
 .confirm-dialog[data-slot='alert-dialog-content'] { width: min(460px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--border); border-radius: 16px; padding: 20px; animation: none; transition: opacity 180ms var(--ease-enter); }
 .confirm-dialog[data-starting-style], .confirm-dialog[data-ending-style] { opacity: 0; }
 .confirm-dialog[data-ending-style] { transition-duration: 120ms; transition-timing-function: var(--ease-exit); }

@@ -10,6 +10,8 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
   let beloAvailable = true
   let routeChecks = 0
   let registration: { currency: string; network: string; masked: string } | null = null
+  let deposit: { id: string; status: 'pending' | 'confirmed'; amount: string; currency: string } | null = null
+  let createdProject = false
   const collaboratorId = '22222222-2222-4222-8222-222222222222'
   const sampleAddress = '0x' + 'd'.repeat(40)
   await page.route('https://api.belo.app/public/price', route => {
@@ -33,9 +35,34 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
       case '/rest/v1/companies': json = [{ id: demo.company.id }]; break
       case '/rest/v1/rpc/nexo_overview':
         json = { ...demo, role: 'admin', company: { ...demo.company, base_currency: preference },
-          collaborators: demo.collaborators.map(person => person.id === 'alicia' ? { ...person, id: collaboratorId } : person),
-          funds: [...demo.funds, { currency: 'EUR', balance: '20', reserved: '0', free: '20' }] } satisfies Overview
+          collaborators: [...demo.collaborators.map(person => person.id === 'alicia' ? { ...person, id: collaboratorId } : person),
+            { id: 'bruna', name: 'Bruna', country: 'BR', currency: 'BRL', destination: 'Demo ••81' }],
+          projects: createdProject ? [...demo.projects, { id: 'local-payroll', name: 'Nómina Brasil', kind: 'payroll', period: '2026-11' }] : demo.projects,
+          funds: [...demo.funds.map(fund => deposit?.status === 'confirmed' ? { ...fund, balance: '2000', free: '1300' } : fund),
+            { currency: 'EUR', balance: '20', reserved: '0', free: '20' }] } satisfies Overview
         break
+      case '/rest/v1/rpc/nexo_demo_deposits':
+        expect(req.postDataJSON()).toEqual({ p_company_id: demo.company.id })
+        json = deposit ? [deposit] : []; break
+      case '/rest/v1/rpc/nexo_demo_deposit': {
+        const body = req.postDataJSON()
+        expect(body.p_company_id).toBe(demo.company.id)
+        if (body.p_confirm) {
+          expect(body.p_deposit_id).toBe(deposit?.id)
+          deposit = { ...deposit!, status: 'confirmed' }
+        } else {
+          expect(body.p_deposit_id).toMatch(/^[0-9a-f-]{36}$/)
+          deposit = { id: body.p_deposit_id, status: 'pending', amount: '1000', currency: 'USDC' }
+        }
+        json = deposit; break
+      }
+      case '/rest/v1/rpc/nexo_add_project':
+        expect(req.postDataJSON()).toEqual({
+          p_company_id: demo.company.id, p_name: 'Nómina Brasil', p_kind: 'payroll', p_period: '2026-11',
+          p_commitments: [{ collaborator_id: 'bruna', concept: 'Entrega', due_date: demo.today,
+            currency: 'USDC', amount: '102', receive_currency: 'BRL', receive_amount: '500.25' }],
+        })
+        createdProject = true; json = 'local-payroll'; break
       case '/rest/v1/rpc/nexo_set_base_currency':
         expect(req.postDataJSON()).toEqual({ p_company_id: demo.company.id, p_currency: 'EUR' })
         preference = 'EUR'; json = null; break
@@ -149,4 +176,28 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
   await validation.getByRole('button', { name: 'Consultar registro de prueba' }).click()
   await expect(validation.getByText('BASE · ••••' + sampleAddress.slice(-4) + ' · USDC', { exact: true })).toBeVisible()
   await expect(validation.getByText(sampleAddress, { exact: false })).toHaveCount(0)
+
+  await page.goto('/#/fondos')
+  await page.getByRole('button', { name: 'Recargar', exact: true }).click()
+  const funding = page.getByRole('dialog', { name: 'Datos de depósito' })
+  await funding.getByRole('button', { name: 'Iniciar recarga de prueba' }).click({ timeout: 4000 })
+  await expect(funding.getByText('Pendiente', { exact: true })).toBeVisible()
+  await funding.getByRole('button', { name: 'Confirmar recarga simulada' }).click()
+  await expect(funding.getByText('Confirmada', { exact: true })).toBeVisible()
+  await funding.getByRole('button', { name: 'Cerrar panel' }).click()
+  await expect(page.getByText('2.000 USDC', { exact: true })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Recargar', exact: true }).click()
+  await expect(funding.getByText('Confirmada', { exact: true })).toBeVisible()
+  await funding.getByRole('button', { name: 'Cerrar panel' }).click()
+  await page.goto('/#/proyectos/nuevo')
+  await page.getByLabel('Nombre', { exact: true }).fill('Nómina Brasil')
+  await page.getByRole('combobox', { name: 'Tipo', exact: true }).selectOption('payroll')
+  await page.getByLabel('Período').fill('2026-11')
+  await page.getByRole('combobox', { name: 'Colaborador', exact: true }).selectOption('bruna')
+  await page.getByLabel('Concepto').fill('Entrega')
+  await page.getByLabel('Tope de débito en USDC').fill('102')
+  await page.getByLabel('Importe que recibe (BRL)').fill('500,25')
+  await page.getByRole('button', { name: 'Guardar nómina' }).click()
+  await expect(page.getByRole('heading', { name: 'Nómina Brasil' })).toBeVisible()
 })
