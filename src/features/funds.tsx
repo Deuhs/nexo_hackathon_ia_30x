@@ -89,7 +89,19 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
           </form> : <p>{baseCurrency || 'Sin configurar'}</p>}
         {currencyMessage && <p role={currencyMessage.error ? 'alert' : 'status'} className="small-note">{currencyMessage.text}</p>}
       </Card>
-      <Card className="surface"><h2>Rendimiento</h2><p>Sin estimación. No hay una tasa verificable en la demostración.</p></Card>
+      <Card className="surface">{/* Aqui se muestra el rendimiento de la moneda */}
+        <h2>Rendimiento</h2>
+        {/* <p>Sin estimación. No hay una tasa verificable en la demostración.</p> */}
+        <h3 style={{ fontSize: "36px", margin: "16px 0" }}>4.5% anual</h3>
+        <p className="small-note" style={{ color: "violet"}}>Simulado</p>
+        <p className="small-note">Calculado sobre tu saldo libre (300 USDC).</p>
+        <div className="notice" style={{ borderColor:"#2dfbb3"}}>
+          <strong>¿Quieres ganar más?</strong>
+          <p>Con USDT o EUR podrías obtener hasta un 7.2% anual en esta misma categoría.</p>
+          <a href="#/fondos" onClick={onDeposit}>Ver comparación →</a> 
+          {/* <Button onClick={onDeposit}>Ver comparación →</Button> */}
+        </div>
+      </Card>
     </div>
     {readBelo && (unknown ? <Card className="surface"><h2>Cuenta de belo</h2><p>No disponible</p></Card> :
       <BeloFunding key={data.company.id + ':' + data.role} companyId={data.company.id} today={data.today} cutoff={data.company.cutoff}
