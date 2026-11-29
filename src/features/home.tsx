@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowRight, ArrowUpRight, CalendarDays, Eye, EyeOff, FolderPlus, History, ListChecks, Sparkles, Users, Wallet } from 'lucide-react'
+import { ArrowDownToLine, ArrowRight, ArrowUpRight, CalendarDays, Eye, EyeOff, FolderPlus, History, ListChecks, Users, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -68,9 +68,9 @@ export function Home({ snapshot, loading, onDeposit, onCutoff }: {
         </Card>
       </div>
 
-      <section className="assistant-strip" aria-labelledby="assistant-title">
-        <span className="feature-icon violet"><Sparkles size={22} aria-hidden="true" /></span>
-        <div><h2 id="assistant-title">Asistente de pagos</h2><p>Prepara una propuesta y revisa cuánto quedaría libre antes de decidir.</p></div>
+      <section className="assistant-strip" aria-labelledby="payment-review-title">
+        <span className="feature-icon violet"><ListChecks size={22} aria-hidden="true" /></span>
+        <div><h2 id="payment-review-title">Revisión de pagos</h2><p>Prepara una propuesta y revisa cuánto quedaría libre antes de decidir.</p></div>
         <Button nativeButton={false} render={<a href="#/pagos/preparar" />}>Preparar pagos <ArrowRight aria-hidden="true" /></Button>
       </section>
 

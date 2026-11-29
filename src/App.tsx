@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
+import type { PaymentPreview } from '@/lib/assistant-context'
 import { Home, type HomeSnapshot } from '@/features/home'
 import type { Overview } from '@/lib/model'
 import type { WorkspaceClient } from '@/lib/browser-workspace-rpc'
@@ -12,6 +13,7 @@ import { PersistentDeposit } from '@/features/persistent-deposit'
 const Projects = lazy(() => import('@/features/projects').then(module => ({ default: module.Projects })))
 const Payments = lazy(() => import('@/features/payments').then(module => ({ default: module.Payments })))
 const Funds = lazy(() => import('@/features/funds').then(module => ({ default: module.Funds })))
+const PaymentAssistant = lazy(() => import('@/features/payment-assistant').then(module => ({ default: module.PaymentAssistant })))
 const configured = Boolean(import.meta.env.VITE_SUPABASE_URL || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)
 
 function AuthForm({ backend, onSignedIn }: { backend: LocalBackend; onSignedIn: (overview: Overview) => void }) {
@@ -176,6 +178,14 @@ export function App() {
           readBelo={readBelo} />}
         {view !== '/' && view !== '/demo' && !/^\/(proyectos|pagos|fondos)(\/|$)/.test(view) && <><h1>Página no encontrada</h1><a className="inline-link" href="#/">Volver a Inicio</a></>}
       </Suspense>}
+      {active && data && (view === '/' || /^\/(proyectos|pagos|fondos)(\/|$)/.test(view)) &&
+        <Suspense fallback={null}>
+          <PaymentAssistant key={data.company.id} data={data} unknown={unknown} mutate={mutate} suspended={panel !== null}
+            readOverview={() => active.overview(data.company.id)}
+            readPreview={(id, cutoff) => active.call<PaymentPreview | null>('nexo_assistant_preview', {
+              p_company_id: data.company.id, p_commitment_id: id, p_protect_through: cutoff,
+            })} />
+        </Suspense>}
       <Panel title={panel === 'deposit' ? 'Recargar fondos' : 'Ayuda de Nexo'}
         description={panel === 'deposit'
           ? 'Agrega USDC al saldo del espacio de pruebas. No se transfiere dinero real.'

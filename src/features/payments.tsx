@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CurrencyLabel } from '@/components/currency-label'
@@ -6,7 +6,6 @@ import { Card } from '@/components/ui/card'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { stateLabel, type Operation, type Overview, type Proposal, type Terms } from '@/lib/model'
 import { displayAmount, displayDate, displayDestination } from '@/lib/presentation'
-import { parsePayoutInstruction, type PayoutInstruction } from '@/lib/payout-instruction'
 import type { Mutate } from './projects'
 
 export function formatMoney(amount: string | null, currency: string) {
@@ -141,8 +140,6 @@ export function Payments({ data, route, mutate, unknown }: { data: Overview; rou
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
   const [dueThrough, setDueThrough] = useState<string | null>(null)
-  const [instruction, setInstruction] = useState<PayoutInstruction | null>(null)
-  const suggestedCutoff = instruction?.protectThrough
   const selected = data.proposals.find(proposal => proposal.id === route.split('/')[2])
   const prepareMode = route === '/pagos/preparar'
   async function prepare(id: string) {
@@ -155,46 +152,15 @@ export function Payments({ data, route, mutate, unknown }: { data: Overview; rou
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'No fue posible preparar la propuesta.') }
     finally { setWorking(false) }
   }
-  function interpret(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const text = String(new FormData(event.currentTarget).get('instruction') ?? '')
-    const result = parsePayoutInstruction(text, data.today)
-    setInstruction(result)
-    if (result) setDueThrough(result.dueThrough)
-    setError(result ? '' : 'Usa una de las instrucciones de ejemplo. El asistente no aprueba ni envía pagos.')
-  }
-  async function protect(date: string) {
-    if (!mutate || working || data.role !== 'admin' || date <= data.company.cutoff) return
-    setWorking(true)
-    setError('')
-    try { await mutate('nexo_set_cutoff', { p_cutoff: date }) }
-    catch (failure) { setError(failure instanceof Error ? failure.message : 'No se pudo actualizar el corte.') }
-    finally { setWorking(false) }
-  }
   if (prepareMode) {
     const candidates = data.commitments.filter(item => item.state === 'pending' && (!dueThrough || item.due_date <= dueThrough))
     return <>
       <a className="back-link" href="#/pagos"><ArrowLeft size={16} aria-hidden="true" /> Volver a pagos</a>
-      <div className="page-heading"><div><h1>Preparar pagos</h1><p>El asistente selecciona compromisos y explica los importes que calcula Nexo.</p></div></div>
+      <div className="page-heading"><div><h1>Preparar pagos</h1><p>Selecciona un compromiso para revisar sus condiciones. También puedes consultar al asistente desde la burbuja.</p></div></div>
       <section className="assistant-strip"><span className="feature-icon violet"><Sparkles size={22} aria-hidden="true" /></span>
         <div><h2>Preparar pagos de hoy</h2><p>Muestra los pendientes que vencen hoy o antes. El corte vigente es {displayDate(data.company.cutoff)}.</p></div>
         <Button variant="outline" aria-pressed={dueThrough !== null} onClick={() => setDueThrough(dueThrough ? null : data.today)}>{dueThrough ? 'Ver todos' : 'Ver pagos de hoy'}</Button>
       </section>
-      <form className="fields form-surface mb-4" onSubmit={interpret}>
-        <label>Instrucción para el asistente
-          <input name="instruction" maxLength={150} required placeholder="Prepara los pagos de hoy" />
-        </label>
-        <p className="small-note">Ejemplos: «¿Qué pagos vencen mañana?» o «Prepara los pagos de hoy y deja cubiertos los del viernes».</p>
-        <div className="actions"><Button type="submit" variant="outline">Interpretar instrucción</Button></div>
-        {instruction && <p role="status">Pagos a revisar hasta el {displayDate(instruction.dueThrough)}, inclusive.
-          {suggestedCutoff && (data.company.cutoff >= suggestedCutoff
-            ? ' El corte vigente ya incluye el viernes.'
-            : ' Corte sugerido: ' + displayDate(suggestedCutoff) + '.')}</p>}
-        {suggestedCutoff && suggestedCutoff > data.company.cutoff && mutate && data.role === 'admin' &&
-          <div className="actions"><Button type="button" variant="outline" disabled={working} onClick={() => void protect(suggestedCutoff)}>
-            Ampliar el corte al viernes
-          </Button></div>}
-      </form>
       {error && <p role="alert" className="notice error">{error}</p>}
       {!mutate && data.proposals[0] && !unknown && <p className="notice">Vista de solo lectura. <a className="inline-link" href={'#/pagos/' + data.proposals[0].id}>Ver propuesta de ejemplo</a></p>}
       <Card className="surface list-surface">{candidates.length === 0 ? <div className="empty-block">No hay compromisos pendientes para preparar.</div> :
