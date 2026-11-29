@@ -96,6 +96,41 @@ afterEach(async () => { await db?.exec('rollback') })
 afterAll(async () => { await db?.close() })
 
 describe('presupuesto y ejecución simulada de Nexo', () => {
+  it('acredita una recarga local de 1.000 USDC solo al confirmarla y una sola vez', async () => {
+    const id = '00000000-0000-0000-0000-000000000060'
+    const deposit = (confirm: boolean) => db.query<{ item: { status: string } }>(
+      'select public.nexo_demo_deposit($1,$2,$3) as item', [company, id, confirm])
+    const balance = async () => (await db.query<{ balance: string }>(
+      "select trim_scale(balance)::text as balance from public.funds where company_id=$1 and currency='USDC'", [company])).rows[0]!.balance
+    await change(`delete from public.funds where company_id = '${company}';
+      insert into public.funds(company_id,currency,balance) values ('${company}','EUR',20)`)
+    expect((await deposit(false)).rows[0]?.item).toMatchObject({ id, status: 'pending', currency: 'USDC', amount: '1000' })
+    expect((await db.query('select currency from public.funds')).rows).toEqual([{ currency: 'EUR' }])
+    const first = await deposit(true)
+    expect(first.rows[0]?.item.status).toBe('confirmed')
+    expect(await balance()).toBe('1000')
+    expect((await db.query("select trim_scale(balance)::text as balance from public.funds where currency='EUR'")).rows)
+      .toEqual([{ balance: '20' }])
+    expect((await deposit(true)).rows).toEqual(first.rows)
+    expect((await deposit(false)).rows).toEqual(first.rows)
+    expect(await balance()).toBe('1000')
+    await identity(editor)
+    expect((await db.query('select public.nexo_demo_deposits($1) as items', [company])).rows)
+      .toEqual([{ items: [first.rows[0]!.item] }])
+  })
+
+  it('rechaza recargas de miembros, de otra empresa y confirmaciones sin recarga pendiente', async () => {
+    const id = '00000000-0000-0000-0000-000000000060'
+    const action = 'select public.nexo_demo_deposit($1,$2,$3)'
+    const before = await financialState()
+    for (const [user, confirm, code] of [[editor, false, '42501'], [outsider, true, '42501'], [admin, true, '22023']] as const) {
+      await identity(user)
+      await db.exec('savepoint invalid_deposit')
+      await expect(db.query(action, [company, id, confirm])).rejects.toMatchObject({ code })
+      await db.exec('rollback to savepoint invalid_deposit')
+    }
+    expect(await financialState()).toEqual(before)
+  })
   it('aísla los destinos de prueba por empresa y rol y no expone el cifrado en la consulta', async () => {
     await db.exec(`reset role;
       insert into public.companies (id, name, time_zone, cutoff)

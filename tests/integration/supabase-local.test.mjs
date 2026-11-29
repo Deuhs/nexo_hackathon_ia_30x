@@ -123,4 +123,21 @@ test('Auth, aislamiento, presupuesto, concurrencia y conciliación en Supabase l
     assert.equal(data.operations.find((op) => op.id === success.id).reference, one.reference)
     assert.equal(data.commitments.find((item) => item.id === failure.commitment_id).state, 'pending')
   })
+
+  await t.test('dos sesiones solo acreditan una vez la misma recarga USDC', async () => {
+    const starting = BigInt(balance(await overview(admin)))
+    const depositId = demo + '60'
+    const args = { p_deposit_id: depositId, p_confirm: false }
+    const pending = await rpc(admin, company, 'nexo_demo_deposit', args)
+    assert.equal(pending.status, 'pending')
+    assert.equal(BigInt(balance(await overview(retry))), starting)
+    args.p_confirm = true
+    const [first, second] = await Promise.all([
+      rpc(admin, company, 'nexo_demo_deposit', args),
+      rpc(retry, company, 'nexo_demo_deposit', args),
+    ])
+    assert.equal(first.status, 'confirmed')
+    assert.deepEqual(first, second)
+    assert.equal(BigInt(balance(await overview(retry))), starting + 1000n)
+  })
 })
