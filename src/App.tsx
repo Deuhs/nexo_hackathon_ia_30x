@@ -32,7 +32,7 @@ function AuthForm({ backend, onSignedIn }: { backend: LocalBackend; onSignedIn: 
       if (authError) throw authError
       onSignedIn(await backend.overview())
       window.location.hash = '/'
-    } catch { setError('No se pudo iniciar sesión. Verifica que Supabase local esté activo y que los datos sean correctos.') }
+    } catch { setError('No se pudo iniciar sesión. Verifica la conexión con Supabase y que los datos sean correctos.') }
     finally { setPending(false) }
   }
   return <form className="surface fields form-surface auth-form" onSubmit={submit}>

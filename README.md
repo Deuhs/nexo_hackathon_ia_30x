@@ -11,7 +11,7 @@ Nexo ayuda a empresas a organizar pagos a freelancers por proyecto o período y 
 3. En **Proyectos**, abra **Sitio editorial** o **Equipo regional** y elija **Preparar pago**. Revise el débito en USDC y el cobro en COP, BRL, MXN, CLP o ARS. Al aprobar, el comprobante se consulta desde **Fondos → Movimientos**.
 4. Para usar otros datos, abra **Proyectos → Colaboradores** o **Crear proyecto o nómina**. El espacio guarda los cambios en este navegador y origen; no los comparte entre dispositivos.
 
-Para usar las mismas pantallas con autenticación, roles y almacenamiento en servidor, configure [Supabase local](docs/LOCAL.md). La [lectura opcional de belo](docs/BELO_READ.md) no acredita recargas ni ejecuta pagos.
+Para usar las mismas pantallas con autenticación, roles y almacenamiento en servidor, configure [Supabase local](docs/LOCAL.md) o [Supabase en la nube](docs/LOCAL.md#conectar-un-proyecto-de-supabase-en-la-nube). La [lectura opcional de belo](docs/BELO_READ.md) no acredita recargas ni ejecuta pagos.
 
 La burbuja **Asistente de pagos** admite consultas en lenguaje natural con el [workflow de n8n](integrations/n8n/README.md). Sin n8n, la preparación manual sigue disponible.
 

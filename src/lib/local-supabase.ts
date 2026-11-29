@@ -19,11 +19,12 @@ function clientSettings() {
   const raw = import.meta.env.VITE_SUPABASE_URL
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
   if (!raw && !key) return null
-  if (!raw || !key) throw new Error('Completa la URL local y la clave pública de Supabase, o inicia sin configuración.')
+  if (!raw || !key) throw new Error('Completa la URL y la clave pública de Supabase, o inicia sin configuración.')
   const url = new URL(raw)
-  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
-    !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
-    throw new Error('Nexo solo admite una instancia local de Supabase.')
+  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) && ['http:', 'https:'].includes(url.protocol)
+  const hosted = url.protocol === 'https:' && !url.port && /^[a-z]{20}\.supabase\.co$/.test(url.hostname)
+  if ((!local && !hosted) || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
+    throw new Error('Usa la URL de Supabase local o la URL HTTPS del proyecto alojado, sin rutas ni credenciales.')
   }
   let isPublic = key.startsWith('sb_publishable_')
   if (!isPublic) {
@@ -32,14 +33,14 @@ function clientSettings() {
       isPublic = !!payload && JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))).role === 'anon'
     } catch { isPublic = false }
   }
-  if (!isPublic) throw new Error('Usa solo la clave pública o anon de la instancia local.')
-  return { url: url.origin, key }
+  if (!isPublic) throw new Error('Usa solo la clave pública o anon del proyecto de Supabase.')
+  return { url: url.origin, key, storageKey: hosted ? `nexo-cloud-session:${url.hostname}` : 'nexo-local-session' }
 }
 
 function createLocalBackend() {
   const settings = clientSettings()
   if (!settings) return null
-  const client = createClient(settings.url, settings.key, { auth: { storageKey: 'nexo-local-session' } })
+  const client = createClient(settings.url, settings.key, { auth: { storageKey: settings.storageKey } })
   async function call<T>(name: string, args: Record<string, unknown>): Promise<T> {
     const { data, error } = await client.rpc(name, args)
     if (error) throw new Error(error.code === '42501' ? 'No tienes permiso para esta acción.' : error.message)

@@ -87,6 +87,24 @@ consultar Movimientos no reenvía el pago.
 4. Prepara y confirma desde **Pagos**. **Fondos → Movimientos** muestra cuánto
    salió en USDC y cuánto recibió la persona.
 
+## Conectar un proyecto de Supabase en la nube
+
+1. Crea un proyecto de pruebas en Supabase. Desde la raíz del repositorio, inicia sesión y previsualiza las migraciones con la CLI incluida:
+
+   ```powershell
+   $projectRef = 'TU_PROJECT_REF'
+   npx supabase login
+   npx supabase link $projectRef
+   npx supabase db push "--remote=$projectRef" --dry-run
+   ```
+
+   Si el destino y las migraciones son los esperados, repite el último comando sin `--dry-run`. No uses `--include-seed`: la semilla local contiene credenciales de demostración conocidas.
+2. En **Authentication → Users**, crea o invita a un usuario. En la tabla `public.companies`, crea una empresa de prueba con `name`, `time_zone` y `cutoff`. Vincula el UUID del usuario y el de la empresa en `public.company_members` con `role = admin`. Autenticarse no concede acceso a una empresa por sí solo.
+3. Configura `VITE_SUPABASE_URL` con la URL estándar `https://<project-ref>.supabase.co` y `VITE_SUPABASE_PUBLISHABLE_KEY` con la clave pública del mismo proyecto. No uses una clave secreta ni `service_role` en `VITE_*`. Reinicia Vite en desarrollo o vuelve a compilar el frontend en el alojamiento.
+4. Entra en una ventana privada, crea un proyecto de prueba y recarga. Comprueba también que un usuario sin membresía no ve la empresa. Mantén desactivada la integración opcional con belo durante esta prueba.
+
+Las migraciones crean tablas, políticas y funciones; no copian los datos locales. Si hay datos que conservar, prepara una copia y prueba su importación antes de cambiar de entorno. El espacio guardado en el navegador necesita una exportación aparte.
+
 ## Verificación
 
 El panel opcional de solo lectura se configura por separado en [Consultar belo](BELO_READ.md).
@@ -102,7 +120,7 @@ El panel opcional de solo lectura se configura por separado en [Consultar belo](
 Las pruebas de PostgreSQL embebido simulan el contexto de autenticación.
 No sustituyen una prueba de Auth, PostgREST y sesiones concurrentes con
 Supabase local. Si Docker no arranca, usa el espacio editable en el navegador y deja
-pendiente esa verificación; no reconfigures el proyecto con un servicio remoto.
+pendiente esa verificación; no ejecutes `test:supabase` contra una base remota.
 
 Para `test:supabase`, usa una **instancia descartable y recién sembrada**. En su
 directorio de trabajo, copia `tests/integration/fixtures.sql` como
