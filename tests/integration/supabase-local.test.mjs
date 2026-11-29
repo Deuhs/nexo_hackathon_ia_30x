@@ -127,18 +127,23 @@ test('Auth, aislamiento, presupuesto, concurrencia y conciliación en Supabase l
   await t.test('dos sesiones solo acreditan una vez la misma recarga USDC', async () => {
     const starting = BigInt(balance(await overview(admin)))
     const depositId = demo + '60'
-    const args = { p_deposit_id: depositId, p_confirm: false }
-    const pending = await rpc(admin, company, 'nexo_demo_deposit', args)
+    const args = { p_deposit_id: depositId, p_amount: '1275', p_confirm: false }
+    const record = (session, fields = args) => rpc(session, company, 'nexo_record_usdc_deposit', fields)
+    const pending = await record(admin)
     assert.equal(pending.status, 'pending')
+    assert.equal(pending.amount, '1275')
     assert.equal(BigInt(balance(await overview(retry))), starting)
     args.p_confirm = true
+    await assert.rejects(() => record(member), /Permiso insuficiente/)
+    await assert.rejects(() => record(retry, { ...args, p_amount: '1276' }), /referencia/)
+    assert.equal(BigInt(balance(await overview(retry))), starting)
     const [first, second] = await Promise.all([
-      rpc(admin, company, 'nexo_demo_deposit', args),
-      rpc(retry, company, 'nexo_demo_deposit', args),
+      record(admin),
+      record(retry),
     ])
     assert.equal(first.status, 'confirmed')
     assert.deepEqual(first, second)
-    assert.equal(BigInt(balance(await overview(retry))), starting + 1000n)
+    assert.equal(BigInt(balance(await overview(retry))), starting + 1275n)
   })
 
   await t.test('persiste un pago en BRL con débito USDC y no permite confirmarlo dos veces', async () => {

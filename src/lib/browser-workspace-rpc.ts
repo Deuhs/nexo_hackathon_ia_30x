@@ -10,6 +10,7 @@ const signatures = {
   nexo_overview: [],
   nexo_demo_deposits: [],
   nexo_demo_deposit: [['p_deposit_id', 'uuid'], ['p_confirm', 'boolean']],
+  nexo_record_usdc_deposit: [['p_deposit_id', 'uuid'], ['p_amount', 'text'], ['p_confirm', 'boolean']],
   nexo_prepare: [['p_commitment_id', 'uuid']],
   nexo_confirm: [['p_proposal_id', 'uuid']],
   nexo_reconcile: [['p_operation_id', 'uuid']],

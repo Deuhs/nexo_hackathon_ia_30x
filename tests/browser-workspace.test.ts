@@ -4,6 +4,33 @@ import { initializeBrowserWorkspace } from '../src/lib/browser-workspace-db'
 import { workspaceClient } from '../src/lib/browser-workspace-rpc'
 import type { Operation, Proposal } from '../src/lib/model'
 
+it('acredita el importe USDC exacto una sola vez y lo vincula a la referencia', async () => {
+  const db = await PGlite.create()
+  try {
+    await initializeBrowserWorkspace(db)
+    const client = workspaceClient(db)
+    const { company } = await client.overview()
+    const id = '33333333-3333-4333-8333-333333333333'
+    const apply = (amount: string, confirm: boolean) => client.call('nexo_record_usdc_deposit', {
+      p_company_id: company.id, p_deposit_id: id, p_amount: amount, p_confirm: confirm,
+    })
+    const list = () => client.call('nexo_demo_deposits', { p_company_id: company.id })
+    for (const amount of ['0', '-1', '1.1234567', '100000000000000', 'NaN'])
+      await expect(apply(amount, false)).rejects.toThrow('Importe inválido')
+    expect(await list()).toEqual([])
+    await expect(apply('1275.125001', true)).rejects.toThrow('no disponible')
+    await expect(apply('1275.125001', false)).resolves.toMatchObject({ id, amount: '1275.125001', status: 'pending' })
+    await expect(apply('1275.125001', false)).resolves.toMatchObject({ id, status: 'pending' })
+    await expect(apply('1275.125002', true)).rejects.toThrow('referencia')
+    expect((await client.overview()).funds[0]?.balance).toBe('0')
+    const results = await Promise.all([apply('1275.125001', true), apply('1275.125001', true)])
+    expect(results[0]).toMatchObject({ id, amount: '1275.125001', status: 'confirmed' })
+    expect(results[0]).toEqual(results[1])
+    expect(await list()).toEqual([results[0]])
+    expect((await client.overview()).funds[0]).toMatchObject({ balance: '1275.125001', free: '770.125001' })
+  } finally { await db.close() }
+}, 25_000)
+
 it('usa el presupuesto SQL entre recarga, proyecto, cotización y comprobante del mismo espacio', async () => {
   const db = await PGlite.create()
   try {
