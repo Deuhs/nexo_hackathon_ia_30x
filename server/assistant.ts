@@ -15,8 +15,13 @@ function send(res: ServerResponse, status: number, body: object, cookie?: string
   res.end(JSON.stringify(body))
 }
 
-function urlOf(value: string | undefined) {
-  try { return new URL(value ?? '') } catch { return null }
+function httpsUrlOf(value: string | undefined) {
+  // A URL cannot contain a literal enclosing quote; env editors can preserve one.
+  const text = value?.trim().replace(/^(['"])(.*)\1$/, '$2').trim() ?? ''
+  try {
+    const url = new URL(text)
+    return url.protocol === 'https:' && !url.username && !url.password ? url : null
+  } catch { return null }
 }
 
 function safeEqual(a: string, b: string, key: Buffer) {
@@ -63,22 +68,34 @@ async function readReply(response: Response): Promise<unknown> {
 
 export function createAssistantHandler(
   env: Record<string, string | undefined>, mode: 'local' | 'published', forward: typeof fetch = fetch,
+  reportConfiguration?: (issues: readonly string[]) => void,
 ) {
-  const endpoint = urlOf(env.NEXO_ASSISTANT_WEBHOOK_URL)
-  const token = env.NEXO_ASSISTANT_WEBHOOK_TOKEN ?? ''
-  const publishedOrigin = urlOf(env.NEXO_ASSISTANT_WEB_ORIGIN)
+  const endpoint = httpsUrlOf(env.NEXO_ASSISTANT_WEBHOOK_URL)
+  const token = env.NEXO_ASSISTANT_WEBHOOK_TOKEN?.trim() ?? ''
+  const publishedOrigin = httpsUrlOf(env.NEXO_ASSISTANT_WEB_ORIGIN)?.origin
   const accessCode = env.NEXO_ASSISTANT_WEB_ACCESS_CODE ?? ''
   const local = mode === 'local'
-  const ready = !!endpoint && endpoint.protocol === 'https:' && !endpoint.username && !endpoint.password && !endpoint.hash
-    && /^[!-~]{16,512}$/.test(token)
-    && (local || (publishedOrigin?.protocol === 'https:' && publishedOrigin.href === publishedOrigin.origin + '/' && accessCode.length >= 16 && accessCode.length <= 256 && accessCode !== token))
+  const issues: string[] = []
+  if (!endpoint || endpoint.hash) issues.push('NEXO_ASSISTANT_WEBHOOK_URL debe ser una URL HTTPS sin credenciales ni fragmento')
+  if (!/^[!-~]{16,512}$/.test(token)) issues.push('NEXO_ASSISTANT_WEBHOOK_TOKEN debe tener entre 16 y 512 caracteres sin espacios')
+  if (!local) {
+    if (!publishedOrigin) issues.push('NEXO_ASSISTANT_WEB_ORIGIN debe ser una URL HTTPS pública de Nexo sin credenciales')
+    if (!accessCode.trim() || accessCode.length < 16 || accessCode.length > 256) {
+      issues.push('NEXO_ASSISTANT_WEB_ACCESS_CODE debe tener entre 16 y 256 caracteres')
+    } else if (accessCode.trim() === token) {
+      issues.push('NEXO_ASSISTANT_WEB_ACCESS_CODE debe ser distinto de NEXO_ASSISTANT_WEBHOOK_TOKEN')
+    }
+  }
+  // The logs receive only variable names and rules, never the values.
+  reportConfiguration?.(issues)
+  const ready = issues.length === 0
   const allowedAttempts = rate(10)
   const allowedMessages = rate(60)
   const temporaryKey = randomBytes(32)
   const sign = (payload: string) => createHmac('sha256', temporaryKey).update(payload).digest('base64url')
 
   function allowedOrigin(req: IncomingMessage) {
-    if (!local) return req.headers.origin === publishedOrigin?.origin
+    if (!local) return req.headers.origin === publishedOrigin
     return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')
       && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(req.headers.host ?? '')
       && req.headers.origin === 'http://' + req.headers.host
@@ -102,7 +119,7 @@ export function createAssistantHandler(
     }
     if (!(action === 'messages' || action === 'session')) return send(res, 404, { error: 'not_found' })
     if (req.method !== 'POST') return send(res, 405, { error: 'method' })
-    if (!ready) return send(res, 503, { error: 'disabled' })
+    if (!ready || !endpoint) return send(res, 503, { error: 'disabled' })
     if (!allowedOrigin(req)) return send(res, 403, { error: 'origin' })
     if (req.headers['content-type']?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
       return send(res, 415, { error: 'content_type' })

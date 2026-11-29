@@ -23,10 +23,18 @@ Para la web publicada también hacen falta dos valores:
 
 | Variable | Valor |
 | --- | --- |
-| `NEXO_ASSISTANT_WEB_ORIGIN` | Origen HTTPS público de Nexo, sin ruta; por ejemplo `https://nexo.example`. |
+| `NEXO_ASSISTANT_WEB_ORIGIN` | URL HTTPS pública de Nexo; se usa solo su origen, por ejemplo `https://nexo.example`. |
 | `NEXO_ASSISTANT_WEB_ACCESS_CODE` | Código privado de al menos 16 caracteres, distinto del token del webhook. Se ingresa al abrir el chat; no cambia el acceso al resto de Nexo. |
 
 La sesión del chat publicado dura hasta ocho horas y se invalida al reiniciar el servicio. Nexo sigue disponible si faltan variables: en la burbuja queda el acceso a preparar manualmente. En desarrollo, la integración acepta solicitudes desde el mismo origen de loopback.
+
+### EasyPanel: si el asistente figura desactivado
+
+En el servicio **App** que ejecuta Nexo, guarda las cuatro variables en **Variables de entorno** y selecciona **Implementar**. El comando de inicio de producción es `npm start`, no un servidor que sirva únicamente `dist/`.
+
+- Si abres Nexo por el dominio principal del servicio, puedes usar `NEXO_ASSISTANT_WEB_ORIGIN=https://$(PRIMARY_DOMAIN)`. Si usas otro dominio, escribe su URL HTTPS. También puedes pegar la URL completa que ves: Nexo toma solo su origen, no la ruta ni el fragmento.
+- Si el aviso continúa, abre **Registros** y busca `[nexo-assistant]`. Al arrancar, Nexo indica qué variable necesita revisión **sin imprimir valores**.
+- Cuando la configuración es válida, una ventana privada muestra **Código de acceso al asistente**. Si ya aparece ese campo pero al desbloquearlo se indica que el dominio no coincide, usa el dominio configurado o corrige `NEXO_ASSISTANT_WEB_ORIGIN`.
 
 ## 3. Comprueba la llamada
 

@@ -96,6 +96,11 @@ export function PaymentAssistant({ data, readOverview, readPreview, mutate, unkn
       const reply = await fetch(api + 'session', {
         signal, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }),
       })
+      if (reply.status === 403) {
+        setError('El dominio de esta página no coincide con el dominio configurado para el asistente.')
+        return
+      }
+      if (reply.status === 503) { setRelay('disabled'); return }
       if (!reply.ok) throw new Error()
       setRelay('ready')
     }, 'No pudimos activar el asistente. Revisa el código e inténtalo de nuevo.')
@@ -263,7 +268,9 @@ export function PaymentAssistant({ data, readOverview, readPreview, mutate, unkn
               <Button size="icon" type="submit" aria-label="Enviar mensaje" disabled={!draft.trim() || busy || unknown}><ArrowUp aria-hidden="true" /></Button></div>
           </form>}
           {relay !== 'ready' && relay !== 'locked' && <p role="status" className="small-note">
-            {relay === 'checking' ? 'Conectando el asistente…' : relay === 'disabled' ? 'El webhook del asistente aún no está configurado.' : 'El asistente no está disponible.'}
+            {relay === 'checking' ? 'Conectando el asistente…' : relay === 'disabled'
+              ? 'El asistente está desactivado. Revisa los registros del servidor para ver qué variable falta o no es válida.'
+              : 'El asistente no está disponible.'}
           </p>}
           <a className="inline-link" href="#/pagos/preparar" onClick={() => setOpen(false)}>Preparar manualmente</a>
         </footer>
