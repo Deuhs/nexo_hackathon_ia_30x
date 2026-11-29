@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "request_id": "a6b7562e-6e97-4f29-883c-b9e16bafce88",
   "message": "Revisa lo de hoy sin tocar la reserva del viernes",
   "calendar": {
@@ -12,6 +12,10 @@
     "previous": null,
     "has_selected_payment": false,
     "person_refs": [],
-    "currencies": ["USDC"]
+    "currencies": ["USDC"],
+    "history": [
+      { "role": "user", "text": "hola" },
+      { "role": "assistant", "text": "¡Hola! ¿En qué puedo ayudarte con tus pagos?" }
+    ]
   }
 }

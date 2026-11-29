@@ -41,4 +41,26 @@ describe('exportación importable de n8n', () => {
     expect(runCode('Validar decisión', { output: { ...decision, intent: 'execute_transfer' } }))
       .toEqual({ code: 502, body: { error: 'invalid_model_output' } })
   })
+
+  it('acepta una respuesta social contextual en v2, preserva v1 y no acepta importes del modelo', () => {
+    const v2 = {
+      ...request, version: 2, message: 'como etas',
+      context: { ...request.context, history: [
+        { role: 'user', text: 'hola' }, { role: 'assistant', text: '¡Hola! ¿En qué puedo ayudarte?' },
+      ] },
+    }
+    const v1Context = { ...request.context }
+    delete v1Context.history
+    const v1 = { ...request, version: 1, context: v1Context }
+    const { version: _version, request_id: _id, reply: _reply, ...decision } = response
+    const conversation = { ...decision, intent: 'chat', due_through: null, protect_through: null, reply: 'Bien, gracias por preguntar. ¿Qué necesitas revisar?' }
+    expect(runCode('Validar entrada', { body: v2 })).toEqual({ valid: true, request: v2 })
+    expect(runCode('Validar decisión', { output: conversation }, v2)).toEqual({
+      code: 200, body: { version: 2, request_id: v2.request_id, ...conversation },
+    })
+    expect(runCode('Validar decisión', { output: { ...conversation, reply: 'Ya pagué 50 USDC.' } }, v2)).toMatchObject({ code: 502 })
+    expect(runCode('Validar decisión', { output: { ...decision, reply: null } }, v1))
+      .toEqual({ code: 200, body: { version: 1, request_id: v1.request_id, ...decision } })
+    expect(isAssistantRequest({ ...v2, context: { ...v2.context, history: [{ role: 'user', text: 'Mi correo es real@example.com' }] } })).toBe(false)
+  })
 })

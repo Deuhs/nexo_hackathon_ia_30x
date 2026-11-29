@@ -14,9 +14,9 @@ test('la burbuja conserva el contexto y deja la preparación manual al fallar el
     if (requests.length === 3) return route.fulfill({ status: 502, json: { error: 'invalid_response' } })
     const ends = [request.calendar.today, request.calendar.tomorrow]
     await route.fulfill({ json: {
-      version: 1, request_id: request.request_id, intent: 'review_payments', due_from: null,
+      version: 2, request_id: request.request_id, intent: 'review_payments', due_from: null,
       due_through: ends[requests.length - 1], protect_through: request.calendar.friday,
-      person_ref: null, currency: null, needs: null,
+      person_ref: null, currency: null, needs: null, reply: null,
     } })
   })
   await page.goto('/')
@@ -41,6 +41,12 @@ test('la burbuja conserva el contexto y deja la preparación manual al fallar el
   await expect(dialog.getByRole('log')).toContainText('¿Y mañana?')
   await expect.poll(() => requests[1]?.context.previous?.intent).toBe('review_payments')
   expect(requests[0]?.context.previous).toBeNull()
+  const followup = requests[1]
+  expect(followup?.version).toBe(2)
+  if (followup?.version === 2) {
+    expect(followup.context.history.at(-1)?.text).toBe('Mostré los pagos pendientes de la consulta. Puedes seleccionar uno para ver su cálculo.')
+    expect(JSON.stringify(followup.context.history)).not.toContain('400.000')
+  }
   await expect(dialog.getByText('Consultando…', { exact: true })).toBeHidden()
   if (process.env.NEXO_CAPTURE) await page.screenshot({ path: testInfo.outputPath('chat-de-pagos.png') })
   await input.fill('Revisa este pedido de nuevo')
@@ -49,6 +55,43 @@ test('la burbuja conserva el contexto y deja la preparación manual al fallar el
   await dialog.getByRole('link', { name: 'Preparar manualmente' }).click()
   await expect(page.getByRole('heading', { name: 'Preparar pagos', level: 1 })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Ver pagos de hoy' })).toBeVisible()
+})
+
+test('responde al saludo y recuerda a qué pregunta contesta un sí', async ({ page }) => {
+  const requests: AssistantRequest[] = []
+  const greetings = [
+    '¡Hola! Soy el asistente de pagos de Nexo.',
+    'Bien, gracias por preguntar. Estoy aquí para ayudarte con tus pagos.',
+    '¿Quieres que te muestre los pagos de hoy?',
+  ]
+  await page.route('**/api/assistant/status', route => route.fulfill({ json: { status: 'ready' } }))
+  await page.route('**/api/assistant/messages', route => {
+    const request = route.request().postDataJSON() as AssistantRequest
+    requests.push(request)
+    const index = requests.length - 1
+    const date = index === 3 ? request.calendar.today : null
+    return route.fulfill({ json: {
+      version: 2, request_id: request.request_id, intent: index < 2 ? 'chat' : index === 2 ? 'clarify' : 'list_due',
+      due_from: date, due_through: date, protect_through: null, person_ref: null, currency: null,
+      needs: index === 2 ? 'request' : null, reply: greetings[index] ?? null,
+    } })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Asistente de pagos', exact: true }).click({ timeout: 20_000 })
+  const dialog = page.getByRole('dialog', { name: 'Asistente de pagos' })
+  const log = dialog.getByRole('log')
+  for (const [index, message] of ['hola', 'como etas', 'si', 'si'].entries()) {
+    await dialog.getByRole('textbox', { name: 'Mensaje' }).fill(message)
+    await dialog.getByRole('button', { name: 'Enviar mensaje' }).click()
+    await expect(log).toContainText(greetings[index] ?? /Encontré .* pagos pendientes/)
+  }
+  const subsequent = requests[3]
+  if (subsequent?.version !== 2) throw new Error('Expected version two')
+  expect(subsequent.context.previous).toBeNull()
+  expect(subsequent.context.history).toEqual(greetings.flatMap((text, index) => [
+    { role: 'user', text: ['hola', 'como etas', 'si'][index] }, { role: 'assistant', text },
+  ]))
+  await expect(dialog.getByRole('button', { name: /aprobar pago/i })).toHaveCount(0)
 })
 
 test('mantiene el foco y oculta depósitos reales con movimiento reducido', async ({ page }) => {

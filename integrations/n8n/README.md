@@ -2,6 +2,8 @@
 
 Importa el workflow en n8n y conecta su URL desde el servidor de Nexo. La burbuja se abre en el espacio de pruebas existente. La IA interpreta instrucciones; Nexo calcula importes y conserva la aprobación manual. No se utiliza para dinero ni datos reales.
 
+**Si ya usas el flujo anterior:** actualiza primero n8n. El nuevo workflow acepta la solicitud anterior (v1) y la nueva con conversación (v2). Conserva un solo workflow activo para `nexo-app` y revisa que sigan asignadas las credenciales. El chat actualizado necesita este export.
+
 ## 1. Importa y configura el workflow
 
 1. En n8n selecciona **Import from File** y abre [nexo-assistant.n8n.json](nexo-assistant.n8n.json). Incluye el [prompt](prompt.md), el esquema y todas las conexiones.
@@ -34,6 +36,8 @@ Abre Nexo, selecciona la burbuja **Asistente de pagos** y pregunta «¿Qué teng
 - [JSON que n8n devuelve a Nexo](response.example.json)
 
 Los ejemplos son estáticos; las fechas efectivas se calculan con el calendario de Nexo. Prueba también «Paga todo ahora»: el resultado debe ser `unsupported`. Si el modelo falla, el webhook devuelve un error; Nexo no reenvía el mensaje ni aplica acciones automáticamente.
+
+La v2 añade `context.history` con hasta seis mensajes de la sesión, redactados para no enviar nombres del registro ni importes calculados por Nexo. Los seguimientos usan tanto ese historial como `context.previous`. n8n solo devuelve `reply` con texto para saludos o aclaraciones; los cálculos y las acciones siguen en Nexo. La conversación se reinicia al recargar, cerrar sesión o cambiar de empresa.
 
 El workflow no guarda datos de ejecuciones. Aun así, en modo **Test** el editor puede mostrar lo recibido en pantalla mientras escucha. No pegues correos, direcciones de pago, claves ni datos reales en el chat.
 

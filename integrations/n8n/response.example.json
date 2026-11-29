@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "request_id": "a6b7562e-6e97-4f29-883c-b9e16bafce88",
   "intent": "review_payments",
   "due_from": null,
@@ -7,5 +7,6 @@
   "protect_through": "2026-12-04",
   "person_ref": null,
   "currency": null,
-  "needs": null
+  "needs": null,
+  "reply": null
 }

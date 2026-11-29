@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { buildAssistantTurn, findAssistantPayments } from '../src/lib/assistant-context'
+import { buildAssistantTurn, findAssistantPayments, rememberAssistantTurn } from '../src/lib/assistant-context'
 import { demo } from './e2e/fixtures'
 
 const requestId = 'a6b7562e-6e97-4f29-883c-b9e16bafce88'
@@ -21,4 +21,16 @@ it('distingue vencimientos de un día y los acumulados hasta la fecha indicada',
   } as const
   expect(findAssistantPayments(demo, action, turn.references).map(item => item.id)).toEqual(['final'])
   expect(findAssistantPayments(demo, { ...action, due_from: null }, turn.references).map(item => item.id)).toEqual(['advance', 'final'])
+})
+
+it('conserva los alias y los últimos turnos sin reenviar nombres ni datos del registro', () => {
+  const first = make('¿Qué pagos tiene Alicia Mora?')
+  const memory = rememberAssistantTurn(first, '¿Hasta qué fecha quieres revisar?')
+  const next = buildAssistantTurn(demo, 'hasta mañana, ella', requestId, null, null, memory)
+  expect(next.request.context.history).toEqual([
+    { role: 'user', text: '¿Qué pagos tiene P1?' },
+    { role: 'assistant', text: '¿Hasta qué fecha quieres revisar?' },
+  ])
+  expect(next.references.get('P1')).toEqual(['alicia'])
+  expect(JSON.stringify(next.request)).not.toMatch(/Alicia|alicia|1000|advance|editorial/)
 })
