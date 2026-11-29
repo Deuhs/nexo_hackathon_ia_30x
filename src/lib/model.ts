@@ -1,6 +1,6 @@
 import { addDays, dateKey } from './presentation'
 
-export type Company = { id: string; name: string; time_zone: string; cutoff: string }
+export type Company = { id: string; name: string; time_zone: string; cutoff: string; base_currency?: string | null }
 export type Project = { id: string; name: string; kind: 'project' | 'payroll'; period: string | null }
 export type Collaborator = { id: string; name: string; country: string; currency: string; destination: string }
 export type CommitmentInput = { collaborator_id: string; concept: string; due_date: string; amount: string; currency: string }
@@ -21,6 +21,7 @@ export type Operation = {
 }
 export type Overview = {
   company: Company; role: 'admin' | 'member'; today: string; funds: Funds[]; projects: Project[];
+  funding?: { source: 'simulator'; deposits: 'disabled' };
   collaborators: Collaborator[]; commitments: Commitment[]; proposals: Proposal[]; operations: Operation[]
 }
 
@@ -42,6 +43,7 @@ export const demo: Overview = {
   role: 'member',
   today,
   funds: [{ currency: 'USDC', balance: '1000', reserved: '700', free: '300' }],
+  funding: { source: 'simulator', deposits: 'disabled' },
   projects: [{ id: 'editorial', name: 'Sitio editorial', kind: 'project', period: null }],
   collaborators: [
     { id: 'alicia', name: 'Alicia Mora', country: 'CO', currency: 'USDC', destination: 'Demo ••74' },

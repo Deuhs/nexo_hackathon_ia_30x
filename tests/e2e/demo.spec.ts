@@ -35,10 +35,15 @@ test('mantiene el foco y oculta depósitos reales con movimiento reducido', asyn
   await page.keyboard.press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Datos de depósito' })
   await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('Simulador local')).toBeVisible()
   await expect(dialog.getByText('No habilitada')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Cerrar panel' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
+  await page.goto('/?demo=read-only#/fondos')
+  await expect(page.getByRole('heading', { name: 'Moneda base' })).toBeVisible()
+  await expect(page.getByText('Sin configurar', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Guardar moneda base' })).toHaveCount(0)
 })
 
 test('una desconexión o un error nunca se transforma en un saldo cero', async ({ page, context }) => {

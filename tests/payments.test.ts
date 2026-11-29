@@ -95,6 +95,47 @@ afterEach(async () => { await db?.exec('rollback') })
 afterAll(async () => { await db?.close() })
 
 describe('presupuesto y ejecución simulada de Nexo', () => {
+  it('expone la fuente de fondos demo sin direcciones utilizables y conserva las reservas', async () => {
+    const result = await db.query<{ overview: { funding: unknown; funds: unknown } }>('select public.nexo_overview($1) as overview', [company])
+    expect(result.rows[0]!.overview.funding).toEqual({ source: 'simulator', deposits: 'disabled' })
+    expect(result.rows[0]!.overview.funds).toEqual([{ currency: 'USDC', balance: '1000', reserved: '700', free: '300' }])
+  })
+
+  it('guarda una moneda base de la empresa sin convertir ni mover fondos', async () => {
+    await change(`insert into public.funds (company_id, currency, balance) values ('${company}', 'EUR', 20)`)
+    const before = await financialState()
+    await db.query('select public.nexo_set_base_currency($1,$2)', [company, 'EUR'])
+    const result = await db.query<{ preference: string }>("select public.nexo_overview($1)->'company'->>'base_currency' as preference", [company])
+    expect(result.rows[0]!.preference).toBe('EUR')
+    expect(await financialState()).toEqual(before)
+  })
+
+  it('impide cambiar la moneda base desde una sesión sin rol de administrador o de otra empresa', async () => {
+    for (const user of [editor, outsider]) {
+      await db.exec('savepoint unauthorized_preference')
+      await identity(user)
+      await expect(db.query('select public.nexo_set_base_currency($1,$2)', [company, 'USDC'])).rejects.toMatchObject({ code: '42501' })
+      await db.exec('rollback to savepoint unauthorized_preference')
+    }
+    const result = await db.query<{ preference: string | null }>("select public.nexo_overview($1)->'company'->>'base_currency' as preference", [company])
+    expect(result.rows[0]!.preference).toBeNull()
+  })
+
+  it('rechaza como moneda base una moneda sin saldo registrado para la empresa', async () => {
+    await db.exec('savepoint invalid_base_currency')
+    await expect(db.query('select public.nexo_set_base_currency($1,$2)', [company, 'GBP'])).rejects.toMatchObject({ code: '22023' })
+    await db.exec('rollback to savepoint invalid_base_currency')
+    const result = await db.query<{ preference: string | null }>("select public.nexo_overview($1)->'company'->>'base_currency' as preference", [company])
+    expect(result.rows[0]!.preference).toBeNull()
+  })
+
+  it('no registra ni debita una propuesta simulada vencida', async () => {
+    const proposal = await prepare()
+    await change(`update public.proposals set expires_at = now() - interval '1 second' where id = '${proposal.id}'`)
+    const before = await financialState()
+    expect(await confirm(proposal)).toEqual({ state: 'stale' })
+    expect(await financialState()).toEqual(before)
+  })
   it('devuelve el rol de la empresa y no el rol interno de PostgreSQL', async () => {
     const readRole = async () => (await db.query<{ role: string }>(
       "select public.nexo_overview($1)->>'role' as role", [company],

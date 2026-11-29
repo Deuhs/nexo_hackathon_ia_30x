@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDownToLine, ArrowUpRight, FileCheck, Wallet } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -14,6 +14,11 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
   const [copied, setCopied] = useState('')
   const [checking, setChecking] = useState(false)
   const [resolution, setResolution] = useState<{ id: string; text: string } | null>(null)
+  const [currencyChoice, setCurrencyChoice] = useState<string | null>(null)
+  const [savingCurrency, setSavingCurrency] = useState(false)
+  const [currencyMessage, setCurrencyMessage] = useState<{ text: string; error?: true } | null>(null)
+  const baseCurrency = data.company.base_currency ?? ''
+  const selectedCurrency = currencyChoice ?? baseCurrency
   const history = useRef<HTMLElement>(null)
   useEffect(() => {
     if (focusHistory) history.current?.scrollIntoView({ block: 'start' })
@@ -40,18 +45,46 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
       setResolution({ id: item.id, text: failure instanceof Error ? failure.message : 'No se pudo verificar el resultado.' })
     } finally { setChecking(false) }
   }
+  async function saveCurrency(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!mutate || unknown || savingCurrency || !selectedCurrency || selectedCurrency === baseCurrency) return
+    setSavingCurrency(true)
+    setCurrencyMessage(null)
+    try {
+      await mutate('nexo_set_base_currency', { p_currency: selectedCurrency })
+      setCurrencyChoice(null)
+      setCurrencyMessage({ text: 'Moneda base guardada.' })
+    } catch (failure) {
+      setCurrencyMessage({ text: failure instanceof Error ? failure.message : 'No se pudo guardar la moneda base.', error: true })
+    } finally { setSavingCurrency(false) }
+  }
   return <>
     <div className="page-heading"><div><h1>Fondos</h1><p>Consulta saldos de demostración y el resultado de los pagos simulados.</p></div>
       <Button onClick={onDeposit}><ArrowDownToLine aria-hidden="true" /> Recargar</Button></div>
     <div className="home-top">
       <Card className="surface">
         <h2 className="section-heading"><span className="record-link"><Wallet size={19} aria-hidden="true" /> Saldo por moneda</span></h2>
+        {data.funding?.source === 'simulator' && <p className="small-note">Fuente: simulador local.</p>}
         {data.funds.length === 0 ? <p className="notice">No hay un saldo verificable.</p> : data.funds.map(fund =>
           <dl key={fund.currency} className="terms-list">
             <div><dt>Saldo en cuenta</dt><dd>{formatMoney(unknown ? null : fund.balance, fund.currency)}</dd></div>
             <div><dt>Compromisos protegidos</dt><dd>{formatMoney(unknown ? null : fund.reserved, fund.currency)}</dd></div>
             <div><dt>Saldo libre</dt><dd>{formatMoney(unknown ? null : fund.free, fund.currency)}</dd></div>
           </dl>)}
+        <h3>Moneda base</h3>
+        <p className="small-note">Se muestra en Inicio. No convierte ni mueve fondos.</p>
+        {mutate && !unknown && data.funding?.source === 'simulator' && data.funds.length > 0 ?
+          <form className="fields" onSubmit={saveCurrency}>
+            <label>Moneda base de la empresa<select value={selectedCurrency} required disabled={savingCurrency}
+              onChange={event => { setCurrencyChoice(event.target.value); setCurrencyMessage(null) }}>
+              <option value="" disabled>Elige una moneda</option>
+              {data.funds.map(fund => <option key={fund.currency} value={fund.currency}>{fund.currency}</option>)}
+            </select></label>
+            <div className="actions"><Button type="submit" variant="outline" disabled={savingCurrency || !selectedCurrency || selectedCurrency === baseCurrency}>
+              {savingCurrency ? 'Guardando…' : 'Guardar moneda base'}
+            </Button></div>
+          </form> : <p>{baseCurrency || 'Sin configurar'}</p>}
+        {currencyMessage && <p role={currencyMessage.error ? 'alert' : 'status'} className="small-note">{currencyMessage.text}</p>}
       </Card>
       <Card className="surface"><h2>Rendimiento</h2><p>Sin estimación. No hay una tasa verificable en la demostración.</p></Card>
     </div>

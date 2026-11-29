@@ -127,11 +127,13 @@ export function App() {
   } : undefined
   const adminMutate = data?.role === 'admin' ? mutate : undefined
 
-  const funds = data?.funds.find(fund => fund.currency === 'USDC')
+  const baseCurrency = data?.company.base_currency ?? 'USDC'
+  const funds = data?.funds.find(fund => fund.currency === baseCurrency)
   const snapshot: HomeSnapshot = {
     balance: unknown ? null : funds?.balance ?? null,
     reserved: unknown ? null : funds?.reserved ?? null,
     free: unknown ? null : funds?.free ?? null,
+    currency: baseCurrency,
     cutoff: data?.company.cutoff ?? demo.company.cutoff,
     upcoming: (data?.commitments ?? []).filter(row => row.state !== 'realized').slice(0, 5).map(row => ({
       id: row.id, name: data?.collaborators.find(person => person.id === row.collaborator_id)?.name ?? 'Colaborador',
@@ -169,8 +171,8 @@ export function App() {
         onClose={() => setPanel(null)}
       >
         {panel === 'deposit' ? <dl className="terms-list">
-          <div><dt>Moneda de demostración</dt><dd>USDC</dd></div>
-          <div><dt>Red o ruta</dt><dd>No habilitada</dd></div>
+          <div><dt>Fuente de fondos</dt><dd>{!unknown && data?.funding?.source === 'simulator' ? 'Simulador local' : 'No disponible'}</dd></div>
+          <div><dt>Red o ruta</dt><dd>{!unknown && data?.funding?.deposits === 'disabled' ? 'No habilitada' : 'No disponible'}</dd></div>
         </dl> : backend && data && <Button variant="outline" onClick={async () => {
           try { const { error: logoutError } = await backend.auth.signOut({ scope: 'local' }); if (logoutError) throw logoutError
             setData(null); setPanel(null); setStale(false); setError('') }

@@ -9,6 +9,7 @@ export type HomeSnapshot = {
   balance: string | null
   reserved: string | null
   free: string | null
+  currency: string
   cutoff: string
   upcoming: Array<{ id: string; name: string; concept: string; amount: string | null; date: string; currency: string }>
 }
@@ -24,7 +25,7 @@ export function Home({ snapshot, loading, onDeposit, onCutoff }: {
   snapshot: HomeSnapshot; loading: boolean; onDeposit: () => void; onCutoff?: (date: string) => void
 }) {
   const [hidden, setHidden] = useState(false)
-  const amount = (value: string | null, currency = 'USDC') => value === null ? 'No disponible' : hidden ? '••••••' : displayAmount(value, currency)
+  const amount = (value: string | null, currency = snapshot.currency) => value === null ? 'No disponible' : hidden ? '••••••' : displayAmount(value, currency)
   return (
     <>
       <div className="page-heading">

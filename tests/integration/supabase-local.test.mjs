@@ -50,6 +50,13 @@ test('Auth, aislamiento, presupuesto, concurrencia y conciliación en Supabase l
     assert.ifError(hidden.error)
     assert.deepEqual(hidden.data, [])
     await assert.rejects(() => overview(outsider), /Permiso insuficiente/)
+    const before = await overview(admin)
+    assert.deepEqual(before.funding, { source: 'simulator', deposits: 'disabled' })
+    await assert.rejects(() => rpc(member, company, 'nexo_set_base_currency', { p_currency: 'USDC' }), /Permiso insuficiente/)
+    await rpc(admin, company, 'nexo_set_base_currency', { p_currency: 'USDC' })
+    const after = await overview(retry)
+    assert.equal(after.company.base_currency, 'USDC')
+    assert.deepEqual(after.funds, before.funds)
     const person = await rpc(admin, company, 'nexo_add_collaborator', {
       p_name: 'Colaborador verificado', p_country: 'CO', p_currency: 'USDC', p_demo_suffix: '77',
     })
