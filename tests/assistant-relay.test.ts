@@ -82,4 +82,16 @@ describe('webhook del asistente', () => {
     expect(await send(handler, '/api/assistant/messages', request, local)).toMatchObject({ status: 504, body: { error: 'timeout' } })
     expect(forward).toHaveBeenCalledTimes(2)
   })
+
+  it('rechaza una sesión alterada e invalida las sesiones al reiniciar', async () => {
+    const forward = vi.fn(async () => Response.json(reply))
+    const handler = createAssistantHandler(config, 'published', forward)
+    const session = await send(handler, '/api/assistant/session', { code: config.NEXO_ASSISTANT_WEB_ACCESS_CODE })
+    const cookie = session.cookie!.split(';')[0]!
+    const altered = cookie.slice(0, -1) + (cookie.endsWith('a') ? 'b' : 'a')
+    expect(await send(handler, '/api/assistant/messages', request, { cookie: altered })).toMatchObject({ status: 401 })
+    const restarted = createAssistantHandler(config, 'published', forward)
+    expect(await send(restarted, '/api/assistant/messages', request, { cookie })).toMatchObject({ status: 401 })
+    expect(forward).not.toHaveBeenCalled()
+  })
 })

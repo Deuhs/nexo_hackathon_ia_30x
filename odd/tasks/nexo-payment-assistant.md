@@ -12,10 +12,10 @@ Runners: Vitest, Playwright, local webhook stub, build. Forecast: 1,000–1,500 
 
 ## Tasks
 
-- [ ] T1 · S2/S3/S5 · inline: candidate `07516e2`; focused RED (missing relay), GREEN (6 tests), typecheck, local HTTPS socket passed. Risk 2/5; independent check pending.
-- [ ] T2 · S2 · inline: candidate `15cdc6d`; missing preview RED, then 26 payment and browser-ledger tests GREEN. Risk 2/3; independent check pending.
-- [x] T3 · S1/S2/S5 · inline: helper missing RED, then 2 unit and 4 focused visual/browser checks GREEN; complete browser suite 22/22 earlier. Global panel, ordinary manual prep, keyboard return and failure state checked.
-- [ ] T4 · S3/S4 · inline: workflow missing RED, then 2 validator/export tests GREEN; generated workflow drift check passed. Live import belongs to user.
+- [x] T1 · S2/S3/S5 · inline: `07516e2`; focused RED, GREEN, typecheck, local HTTPS socket and independent authorization passed. Risk: items 2/5 (relay access and startup). Actual hosted startup not run.
+- [x] T2 · S2 · inline: `15cdc6d`; missing preview RED, then 26 payment and browser-ledger tests GREEN. Risk: items 2/3 (database grants and shared calculation); independent read-only and tenant probes passed.
+- [x] T3 · S1/S2/S5 · inline: `e26e648`; helper missing RED, then 2 unit and 4 focused browser checks GREEN; complete browser suite 22/22. Manual prep, keyboard return and failure state checked.
+- [x] T4 · S3/S4 · inline: `444d4fa`; workflow missing RED, then 2 validator/export tests GREEN; generated workflow drift check passed. Live import belongs to user.
 
 ## Log
 
@@ -24,3 +24,4 @@ Runners: Vitest, Playwright, local webhook stub, build. Forecast: 1,000–1,500 
 - L3: Relay/contract and startup candidate `07516e2`. Payment preview puts the existing terms calculation behind a new read-only member-scoped RPC. The existing proposal/approval API still uses the active cutoff; the new API can also inspect a later cutoff without applying it.
 - L4: Before/after probe from `bdf84a8` matched COP quote, confirmation, deduplication and balances. A real Vite HTTP request called a TLS-protected localhost webhook stub exactly once; cross-origin requests were rejected before forwarding. No contact to the user's instance.
 - L5: Full Vitest: 51 passed; full Playwright: 22 passed across desktop and emulated mobile; build passed with existing PGlite/chunk-size warnings. After visual refinements, typecheck, mechanical detector, and four targeted browser checks passed. The live Caddy executable and n8n runtime are not installed here; no deployment or remote import attempted.
+- L6: Independent verification found no reproducible blocker: altered/restarted sessions failed before any forward, the generated validator refused invalid model decisions, and other tenants and anon could not read preview; isolated read-only SQL left public tables unchanged. Added the session regression probe. Final Vitest: 52/52, generated export current. Screenshots captured on desktop and emulated mobile; physical device and live hosting are not verified. No push, deploy, Trello change or n8n request.
