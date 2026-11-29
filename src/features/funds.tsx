@@ -10,6 +10,7 @@ import { formatMoney } from './payments'
 import type { Mutate } from './projects'
 import type { LocalBackend } from '@/lib/local-supabase'
 import { BeloFunding } from './belo-funding'
+import PanelTypesOfMoney from '@/components/panelTypesOfMoney'
 
 export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory, mutate, readBelo }: {
   data: Overview; route: string; unknown: boolean; onDeposit: () => void; onRefresh?: () => void; focusHistory?: boolean; mutate?: Mutate
@@ -21,6 +22,7 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
   const [resolution, setResolution] = useState<{ id: string; text: string } | null>(null)
   const [currencyChoice, setCurrencyChoice] = useState<string | null>(null)
   const [savingCurrency, setSavingCurrency] = useState(false)
+  const [comparisonOpen, setComparisonOpen] = useState(false)
   const [currencyMessage, setCurrencyMessage] = useState<{ text: string; error?: true } | null>(null)
   const baseCurrency = data.company.base_currency ?? ''
   const selectedCurrency = currencyChoice ?? baseCurrency
@@ -94,7 +96,15 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
           </form> : <p>{baseCurrency || 'Sin configurar'}</p>}
         {currencyMessage && <p role={currencyMessage.error ? 'alert' : 'status'} className="small-note">{currencyMessage.text}</p>}
       </Card>
-      <Card className="surface"><h2>Rendimiento</h2><p>Sin estimación. No hay una tasa verificable.</p></Card>
+      <Card className="surface">
+        <h2>Rendimiento</h2>
+        <p>Sin estimación. No hay una tasa verificable.</p>
+        <div className="actions">
+          <Button type="button" variant="outline" aria-haspopup="dialog" onClick={() => setComparisonOpen(true)}>
+            Ver comparación simulada
+          </Button>
+        </div>
+      </Card>
     </div>
     {readBelo && (unknown ? <Card className="surface"><h2>Cuenta de belo</h2><p>No disponible</p></Card> :
       <BeloFunding key={data.company.id + ':' + data.role} companyId={data.company.id} today={data.today} cutoff={data.company.cutoff}
@@ -136,6 +146,14 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
         }}><FileCheck aria-hidden="true" /> Copiar referencia del comprobante</Button>
           <p className="small-note" role="status">{copied}</p></>}
       </>}
+    </Panel>
+    <Panel
+      title="Comparativa de monedas"
+      description="Ejemplo anual sobre un equivalente de 300 USDC. No son tasas reales ni se usan para calcular tu saldo."
+      open={comparisonOpen}
+      onClose={() => setComparisonOpen(false)}
+    >
+      <PanelTypesOfMoney />
     </Panel>
   </>
 }
