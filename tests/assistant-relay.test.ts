@@ -94,4 +94,55 @@ describe('webhook del asistente', () => {
     expect(await send(restarted, '/api/assistant/messages', request, { cookie })).toMatchObject({ status: 401 })
     expect(forward).not.toHaveBeenCalled()
   })
+
+  it('acepta una dirección HTTPS copiada de Nexo con la ruta y el hash del navegador', async () => {
+    const forward = vi.fn(async () => Response.json(reply))
+    const handler = createAssistantHandler({
+      ...config,
+      NEXO_ASSISTANT_WEBHOOK_URL: ' "' + config.NEXO_ASSISTANT_WEBHOOK_URL + '" ',
+      NEXO_ASSISTANT_WEBHOOK_TOKEN: ' ' + config.NEXO_ASSISTANT_WEBHOOK_TOKEN + ' ',
+      NEXO_ASSISTANT_WEB_ORIGIN: 'https://nexo.example/#/pagos/preparar',
+    }, 'published', forward)
+    expect(await send(handler, '/api/assistant/status')).toMatchObject({ status: 200, body: { status: 'locked' } })
+    const session = await send(handler, '/api/assistant/session', { code: config.NEXO_ASSISTANT_WEB_ACCESS_CODE })
+    expect(session.status).toBe(200)
+    const cookie = session.cookie!.split(';')[0]!
+    expect(await send(handler, '/api/assistant/messages', request, { cookie, origin: 'https://other.example' })).toMatchObject({ status: 403 })
+    expect(forward).not.toHaveBeenCalled()
+    expect(await send(handler, '/api/assistant/messages', request, { cookie })).toMatchObject({ status: 200, body: reply })
+    expect(forward).toHaveBeenCalledExactlyOnceWith(config.NEXO_ASSISTANT_WEBHOOK_URL, expect.objectContaining({
+      headers: expect.objectContaining({ 'X-Nexo-Webhook-Token': config.NEXO_ASSISTANT_WEBHOOK_TOKEN }),
+    }))
+  })
+
+  it('identifica valores inválidos al iniciar sin enviar diagnósticos al navegador ni exponer secretos', async () => {
+    const report = vi.fn()
+    const forward = vi.fn(async () => Response.json(reply))
+    const credential = 'sensitive-origin-password'
+    const token = 'a secret with spaces'
+    const handler = createAssistantHandler({
+      NEXO_ASSISTANT_WEBHOOK_TOKEN: token,
+      NEXO_ASSISTANT_WEB_ORIGIN: 'https://admin:' + credential + '@nexo.example',
+      NEXO_ASSISTANT_WEB_ACCESS_CODE: 'short-code',
+    }, 'published', forward, report)
+    expect(report).toHaveBeenCalledOnce()
+    expect(report).toHaveBeenCalledWith(expect.arrayContaining([
+      expect.stringContaining('NEXO_ASSISTANT_WEBHOOK_URL'),
+      expect.stringContaining('NEXO_ASSISTANT_WEBHOOK_TOKEN'),
+      expect.stringContaining('NEXO_ASSISTANT_WEB_ORIGIN'),
+      expect.stringContaining('NEXO_ASSISTANT_WEB_ACCESS_CODE'),
+    ]))
+    const logged = JSON.stringify(report.mock.calls)
+    expect(logged).not.toContain(credential)
+    expect(logged).not.toContain(token)
+    expect(logged).not.toContain('short-code')
+    expect(await send(handler, '/api/assistant/status')).toMatchObject({ status: 200, body: { status: 'disabled' } })
+    expect(await send(handler, '/api/assistant/messages', request)).toMatchObject({ status: 503 })
+    const sameSecret = createAssistantHandler({
+      ...config, NEXO_ASSISTANT_WEB_ACCESS_CODE: ' ' + config.NEXO_ASSISTANT_WEBHOOK_TOKEN + ' ',
+    }, 'published', forward, report)
+    expect(report).toHaveBeenLastCalledWith([expect.stringContaining('debe ser distinto')])
+    expect(await send(sameSecret, '/api/assistant/status')).toMatchObject({ status: 200, body: { status: 'disabled' } })
+    expect(forward).not.toHaveBeenCalled()
+  })
 })

@@ -2,7 +2,10 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { createAssistantHandler } from './assistant.ts'
 
-const handler = createAssistantHandler(process.env, 'published')
+const handler = createAssistantHandler(process.env, 'published', fetch, issues => {
+  if (issues.length) console.warn('[nexo-assistant] Desactivado: ' + issues.join('; '))
+  else console.info('[nexo-assistant] Configuración del servidor válida.')
+})
 const relay = createServer((req, res) => { void handler(req, res, () => res.writeHead(404).end()) })
 relay.listen(0, '127.0.0.1', () => {
   const address = relay.address()

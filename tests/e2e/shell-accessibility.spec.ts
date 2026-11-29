@@ -94,6 +94,25 @@ test('responde al saludo y recuerda a qué pregunta contesta un sí', async ({ p
   await expect(dialog.getByRole('button', { name: /aprobar pago/i })).toHaveCount(0)
 })
 
+test('distingue configuración desactivada de un dominio de producción incorrecto', async ({ page }) => {
+  let status = 'disabled'
+  await page.route('**/api/assistant/status', route => route.fulfill({ json: { status } }))
+  await page.route('**/api/assistant/session', route => route.fulfill({ status: 403, json: { error: 'origin' } }))
+  await page.goto('/')
+  const bubble = page.getByRole('button', { name: 'Asistente de pagos', exact: true })
+  await bubble.click({ timeout: 20_000 })
+  const dialog = page.getByRole('dialog', { name: 'Asistente de pagos' })
+  await expect(dialog.getByRole('status').filter({ hasText: 'Revisa los registros del servidor' })).toBeVisible()
+  await expect(dialog.getByRole('link', { name: 'Preparar manualmente' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cerrar asistente' }).click()
+  await expect(dialog).toBeHidden()
+  status = 'locked'
+  await bubble.click()
+  await dialog.getByLabel('Código de acceso al asistente').fill('test-only-code')
+  await dialog.getByRole('button', { name: 'Activar' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('El dominio de esta página no coincide')
+})
+
 test('mantiene el foco y oculta depósitos reales con movimiento reducido', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
