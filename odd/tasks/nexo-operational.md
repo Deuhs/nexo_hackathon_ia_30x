@@ -1,6 +1,6 @@
 # Nexo operational MVP in a test environment
 
-Branch: `codex/nexo-belo-read` (baseline `9f70149`). Delivery: local work-unit commits; no push or deployment. Forecast: 400+ authored lines across app, server and tests; each coherent unit stands alone. Runners: Vitest, local Supabase and Playwright.
+Branch: `codex/nexo-destination-check` (baseline `eee117f`, previous `codex/nexo-belo-read`). Delivery: local work-unit commits; no push or deployment for these new changes. Runners: Vitest, local Supabase and Playwright.
 
 ## Specs
 
@@ -12,6 +12,7 @@ Branch: `codex/nexo-belo-read` (baseline `9f70149`). Delivery: local work-unit c
 - S6: «distinguir pruebas simuladas de pruebas con belo. Las tarjetas que dependan de un entorno externo siguen abiertas hasta tener evidencia de ese entorno. No desplegar ni habilitar pagos reales.»
 - S7: «Preparar un adaptador de belo del lado servidor, separado del simulador y con acceso por empresa. Conservar `COLt` como código del proveedor y validar moneda, red, destino, límites y comisión. Mostrar datos de depósito solo a usuarios autorizados. Si falla la consulta, mostrar «No disponible», nunca cero ni un saldo simulado. Usar respuestas ficticias con la misma estructura del MCP en las pruebas del repositorio.»
 - S8: «Separar el [precio público de referencia](https://api.belo.app/public/price) de la cotización aprobable.»
+- S9: «continua entonces con lo que falta en trello». Destination card outcome: «Un destino incompatible o sin ruta queda bloqueado. Los destinos no aparecen completos en el historial ni en registros técnicos.»
 
 ## Tasks
 
@@ -20,6 +21,8 @@ Branch: `codex/nexo-belo-read` (baseline `9f70149`). Delivery: local work-unit c
 - [ ] T3 · S1–S3 · blocked externally · Account environment, real deposit/destination validation, quotes, payout and reconciliation require independently verified, authorized testing with no real funds.
 - [x] T4 · S5/S6 · inline · Current local verification and Trello evidence read back; external pilot still unverified under T3.
 - [x] T5 · S4/S7 · inline · `dee1771` scoped, read-only Edge Function and transport with deterministic fixtures. Risk 2 (company data and configured bearer token).
+- [x] T6 · S7/S9 · sequential inline · `ee19ea7`: Admin-only route check in Collaborators, without storage or disclosure of the full destination, including fail-closed responses. Risk 2 (role and destination privacy). External registration and ownership verification remain in T3.
+- [x] T7 · S3/S5/S9 · sequential inline · `33b96b1`: Local browser pilot evidence for uncertain payments, unchanged operation identity, no resend, and persistent receipt. Provider-connected pilot remains gated in T3.
 
 ## Log
 
@@ -31,3 +34,5 @@ Branch: `codex/nexo-belo-read` (baseline `9f70149`). Delivery: local work-unit c
 - L6: The user requests «PLEASE IMPLEMENT THIS PLAN: # Nexo: completar los sprints 5 a 7 con el MCP de belo». A read-only MCP observation established the public method shapes for balances, deposit network data and transfer network eligibility. No real account data are stored in the repo. Start with a single explicitly configured company and a read-only server boundary; no real environment or connector configured by default. CodeGraph now initializes; Engram transport remains unavailable.
 - L7: Followed the requested implementation order; worked sequentially on provider boundary, then quotation/assistant/insights. Funding commit `dee1771` keeps transport, authorization, UI, docs and tests together despite exceeding the advisory slice size. RED observed for missing server/transport modules, missing provider panel, missing expiry/warning and unrecognized assistant phrases. A disposable Docker Edge smoke returned 503 for the authenticated configured company with no provider, and 403 for another company. Verified public market feed without account credentials; fixture rates and amounts are invented. Never sent an operation.
 - L8: Final Vitest 34/34, Playwright 22/22 on PC and emulated mobile, typecheck and build passed. Browser fixtures checked USDC 300 → 700/300 and USDC 650 → shortfall 50, plus stale quotes, provider deposits, market reference and failed reads. Independent static risk-2 inspection found no concrete blocker; its isolated test run was incomplete due a Windows temp path containing `#` (parent ran the tests and the actual disposable Supabase boundary). Receipt-driven development remained disabled/unmanaged by user global setting. Trello contains separate local and real-read evidence, with assistant and yield completed and seven cards still open. No app connection to an external account, remote Supabase, push, deploy or real payment.
+- L9: User follow-up verbatim: «continua entonces con lo que falta en trello». Validated that the seven outstanding cards still depend on some external evidence. The existing UI only stores a fake suffix, and the existing read adapter has no UI route-check caller. Implement that missing local path first and keep live registration, app credentials and the settlement gate open.
+- L10: Test-first evidence: valid member route request originally returned 200 and the route-check action was absent in the browser. The new guard returns 403 before touching belo. Final checks: 36 Vitest, 24 Playwright across desktop and emulated mobile, six local Docker integration results and build passed. Docker Edge confirmed member route 403, member balance 503 and admin route 503 with the real provider disabled. Independent scratch probes confirmed member balances and deposits behaved identically to the baseline and complete destinations were neither forwarded nor echoed, including upstream failure. The disposable Docker stack was removed. RDD remains disabled/unmanaged as set by the user. Added and read back evidence on three Trello cards; all seven externally gated cards remain open. No publish or real operation.
