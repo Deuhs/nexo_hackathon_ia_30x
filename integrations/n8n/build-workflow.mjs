@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
-import { dialogueLimit, intents, needs } from '../../src/lib/assistant-contract.ts'
+import { dialogueReplies, intents, needs } from '../../src/lib/assistant-contract.ts'
 
 const output = name => new URL(name, import.meta.url)
 const read = name => readFileSync(output(name), 'utf8')
@@ -13,7 +13,7 @@ const properties = {
   due_from: nullableText, due_through: nullableText, protect_through: nullableText,
   person_ref: nullableText, currency: nullableText,
   needs: { type: ['string', 'null'], enum: [...needs, null] },
-  reply: { type: ['string', 'null'], maxLength: dialogueLimit },
+  reply_key: { type: ['string', 'null'], enum: [...Object.keys(dialogueReplies), null] },
 }
 const modelSchema = { type: 'object', additionalProperties: false, properties, required: Object.keys(properties) }
 let sequence = 0
@@ -69,13 +69,19 @@ for (let step = 0; step < 4; step++) {
   } else break;
 }
 if (candidate && typeof candidate === 'object' && isAssistantRequest(request)
-  && !Object.hasOwn(candidate, 'version') && !Object.hasOwn(candidate, 'request_id')) {
-  const { reply, ...decision } = candidate;
-  const body = request.version === 2
-    ? { version: 2, request_id: request.request_id, ...decision, reply }
-    : { version: 1, request_id: request.request_id, ...decision,
-        ...(decision.intent === 'chat' ? { intent: 'clarify', needs: 'request' } : {}) };
-  if (isAssistantResponse(body, request)) return [{ json: { code: 200, body } }];
+  && !['version', 'request_id', 'reply'].some(key => Object.hasOwn(candidate, key))) {
+  const { reply_key, ...decision } = candidate;
+  const option = typeof reply_key === 'string' && Object.hasOwn(dialogueReplies, reply_key) ? dialogueReplies[reply_key] : null;
+  const validReply = decision.intent === 'chat' ? option?.kind === 'chat'
+    : decision.intent === 'clarify' ? reply_key === null || (option && option.kind === decision.needs)
+    : reply_key === null;
+  if (validReply) {
+    const body = request.version === 2
+      ? { version: 2, request_id: request.request_id, ...decision, reply: option?.text ?? null }
+      : { version: 1, request_id: request.request_id, ...decision,
+          ...(decision.intent === 'chat' ? { intent: 'clarify', needs: 'request' } : {}) };
+    if (isAssistantResponse(body, request)) return [{ json: { code: 200, body } }];
+  }
 }
 return [{ json: { code: 502, body: { error: 'invalid_model_output' } } }];
 `.trim()),

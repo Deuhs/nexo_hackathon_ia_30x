@@ -1,4 +1,4 @@
-import { assistantCalendar, dialogueLimit, historyLimit, isConversationalReply, type AssistantDecision, type AssistantRequestV2, type DialogueEntry } from './assistant-contract'
+import { assistantCalendar, assistantSummaries, dialogueLimit, historyLimit, isAssistantHistoryText, type AssistantDecision, type AssistantRequestV2, type DialogueEntry } from './assistant-contract'
 import type { Commitment, Overview, Terms } from './model'
 
 export type PaymentPreview = Omit<Terms, 'recipient' | 'destination' | 'balance'>
@@ -73,7 +73,7 @@ export function rememberAssistantTurn(turn: ReturnType<typeof buildAssistantTurn
     : text.slice(0, dialogueLimit - 1).replace(/\s+\S*$/, '') + '…'
   const history: DialogueEntry[] = [...turn.request.context.history,
     { role: 'user', text: shortened },
-    { role: 'assistant', text: isConversationalReply(response) ? response : 'Revisamos una consulta de Nexo.' },
+    { role: 'assistant', text: isAssistantHistoryText(response) ? response : assistantSummaries.generic },
   ]
   return { history: history.slice(-historyLimit), references: turn.references }
 }

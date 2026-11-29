@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { ArrowUp, MessageCircle, Sparkles, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { containsSensitiveText, isAssistantRequest, isAssistantResponse, messageLimit } from '@/lib/assistant-contract'
+import { assistantSummaries, containsSensitiveText, dialogueReplies, isAssistantRequest, isAssistantResponse, messageLimit } from '@/lib/assistant-contract'
 import { buildAssistantTurn, findAssistantPayments, rememberAssistantTurn, type AssistantMemory, type PaymentPreview, type PreviousTurn } from '@/lib/assistant-context'
 import type { Commitment, Overview, Proposal } from '@/lib/model'
 import { displayAmount, displayDate } from '@/lib/presentation'
@@ -18,9 +18,9 @@ const initialMessage: Message = {
 }
 const manualHelp = 'Puedes reintentar o preparar los pagos manualmente.'
 const questions = {
-  date: '¿Qué día o hasta qué fecha quieres revisar?',
-  payment: '¿Qué pago quieres revisar? Puedes seleccionarlo en la lista.',
-  request: 'No sé a qué pedido te refieres. ¿Qué necesitas revisar?',
+  date: dialogueReplies.ask_day_or_cutoff.text,
+  payment: dialogueReplies.ask_payment.text,
+  request: dialogueReplies.ask_request.text,
 }
 
 function explain(preview: PaymentPreview | null) {
@@ -140,11 +140,11 @@ export function PaymentAssistant({ data, readOverview, readPreview, mutate, unkn
         const question = text ?? questions[decision.needs ?? 'request']
         const last = turn.request.context.history.at(-1)
         answer(last?.role === 'assistant' && last.text.trim().toLowerCase() === question.trim().toLowerCase()
-          ? 'Para avanzar, dime el día o el pago que quieres consultar.' : question)
+          ? assistantSummaries.clarifyAgain : question)
         return
       }
       if (decision.intent === 'unsupported') {
-        answer('Puedo ayudarte a revisar pagos, pero no puedo aprobarlos, convertir dinero ni enviarlo.')
+        answer(assistantSummaries.unsupported)
         return
       }
       const manualCutoff = decision.protect_through ?? (decision.intent === 'explain_payment' ? result?.protectThrough ?? null : null)
@@ -153,7 +153,7 @@ export function PaymentAssistant({ data, readOverview, readPreview, mutate, unkn
         previous.current = { decision, references: turn.references }
         answer(manualCutoff && manualCutoff > fresh.company.cutoff
           ? 'Puedes proteger los pendientes hasta el ' + displayDate(manualCutoff) + '. El corte todavía no cambió.'
-          : 'El corte vigente ya cubre esa fecha.', 'Revisé la fecha de corte sin aplicar cambios.')
+          : 'El corte vigente ya cubre esa fecha.', assistantSummaries.cutoff)
         return
       }
       const items = decision.intent === 'explain_payment'
@@ -164,11 +164,11 @@ export function PaymentAssistant({ data, readOverview, readPreview, mutate, unkn
       if (signal.aborted) return
       setResult({ items, selectedId, preview, protectThrough: manualCutoff })
       if (decision.intent !== 'explain_payment') previous.current = { decision, references: turn.references }
-      if (selectedId) answer(explain(preview), 'Revisé el pago seleccionado.')
-      else if (!items.length) answer('No encontré pagos pendientes para esa consulta.')
+      if (selectedId) answer(explain(preview), assistantSummaries.preview)
+      else if (!items.length) answer(assistantSummaries.noItems)
       else answer(items.length === 1 ? 'Encontré 1 pago pendiente. Selecciónalo para ver el cálculo.'
         : 'Encontré ' + items.length + ' pagos pendientes. Selecciona uno para ver su cálculo.',
-      'Mostré los pagos pendientes de la consulta. Puedes seleccionar uno para ver su cálculo.')
+      assistantSummaries.results)
     }, 'No pudimos consultar al asistente. ' + manualHelp)
   }
 

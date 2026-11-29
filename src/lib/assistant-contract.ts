@@ -3,6 +3,33 @@ export const needs = ['date', 'payment', 'request'] as const
 export const messageLimit = 600
 export const historyLimit = 6
 export const dialogueLimit = 220
+export const dialogueReplies = {
+  hello: { kind: 'chat', text: '¡Hola! Soy el asistente de pagos de Nexo.' },
+  hello_help: { kind: 'chat', text: '¡Hola! ¿En qué puedo ayudarte con tus pagos?' },
+  hello_short: { kind: 'chat', text: '¡Hola! ¿En qué puedo ayudarte?' },
+  well: { kind: 'chat', text: 'Bien, gracias por preguntar. Estoy aquí para ayudarte con tus pagos.' },
+  well_help: { kind: 'chat', text: 'Bien, gracias por preguntar. ¿Qué necesitas revisar?' },
+  thanks: { kind: 'chat', text: 'Con gusto. Aquí estoy si necesitas revisar otro pago.' },
+  goodbye: { kind: 'chat', text: 'Hasta luego. Aquí estaré si necesitas ayuda con tus pagos.' },
+  what_i_do: { kind: 'chat', text: 'Puedo revisar vencimientos y explicar el cálculo de un pago. No puedo aprobarlo ni enviarlo.' },
+  ask_date: { kind: 'date', text: '¿Hasta qué fecha quieres revisar?' },
+  ask_day_or_cutoff: { kind: 'date', text: '¿Qué día o hasta qué fecha quieres revisar?' },
+  offer_tomorrow: { kind: 'date', text: '¿Te refieres a los vencimientos de mañana?' },
+  ask_payment: { kind: 'payment', text: '¿Qué pago quieres revisar? Puedes seleccionarlo en la lista.' },
+  offer_pending: { kind: 'payment', text: '¿Quieres que te muestre los pagos pendientes de hoy?' },
+  ask_request: { kind: 'request', text: 'No sé a qué pedido te refieres. ¿Qué necesitas revisar?' },
+  offer_today: { kind: 'request', text: '¿Quieres que te muestre los pagos de hoy?' },
+} as const
+
+export const assistantSummaries = {
+  clarifyAgain: 'Para avanzar, dime el día o el pago que quieres consultar.',
+  unsupported: 'Puedo ayudarte a revisar pagos, pero no puedo aprobarlos, convertir dinero ni enviarlo.',
+  cutoff: 'Revisé la fecha de corte sin aplicar cambios.',
+  preview: 'Revisé el pago seleccionado.',
+  noItems: 'No encontré pagos pendientes para esa consulta.',
+  results: 'Mostré los pagos pendientes de la consulta. Puedes seleccionar uno para ver su cálculo.',
+  generic: 'Revisamos una consulta de Nexo.',
+} as const
 export type AssistantDecision = {
   intent: typeof intents[number]
   due_from: string | null
@@ -61,10 +88,12 @@ function isDialogueText(value: unknown): value is string {
     && !/[\p{Cc}\p{Cf}]/u.test(value) && !containsSensitiveText(value)
 }
 
-export function isConversationalReply(value: unknown): value is string {
-  return isDialogueText(value) && !/[\p{N}€$£]/u.test(value)
-    && !/\b(?:USDC|USD|COP|BRL|MXN|CLP|ARS|EUR)\b/i.test(value)
-    && !/(?:^|[^\p{L}])(?:pagué|pagamos|pagad[oa]s?|aprobé|aprobamos|aprobad[oa]s?|transferí|transferimos|transferid[oa]s?|envié|enviamos|enviad[oa]s?|ejecuté|ejecutamos|ejecutad[oa]s?|convertí|convertimos|convertid[oa]s?|confirmé|confirmamos|confirmad[oa]s?)(?![\p{L}])/iu.test(value)
+function isConversationalReply(value: unknown, kind?: 'chat' | typeof needs[number]): value is string {
+  return Object.values(dialogueReplies).some(option => (!kind || option.kind === kind) && option.text === value)
+}
+
+export function isAssistantHistoryText(value: unknown): value is string {
+  return isConversationalReply(value) || Object.values(assistantSummaries).some(text => text === value)
 }
 
 function uniqueStrings(value: unknown, pattern: RegExp, max: number): value is string[] {
@@ -107,7 +136,7 @@ export function isAssistantRequest(value: unknown): value is AssistantRequest {
     || !uniqueStrings(context.person_refs, ref, 32) || !uniqueStrings(context.currencies, currency, 12)) return false
   if (value.version === 2 && (!Array.isArray(context.history) || context.history.length > historyLimit
     || !context.history.every(entry => exact(entry, ['role', 'text'])
-      && (entry.role === 'user' ? isDialogueText(entry.text) : entry.role === 'assistant' && isConversationalReply(entry.text))))) return false
+      && (entry.role === 'user' ? isDialogueText(entry.text) : entry.role === 'assistant' && isAssistantHistoryText(entry.text))))) return false
   return context.previous === null || isDecision(context.previous, context as PaymentContext, true)
 }
 
@@ -117,8 +146,8 @@ export function isAssistantResponse(value: unknown, request: AssistantRequest): 
   if (request.version === 2) {
     const { version: _version, request_id: _id, reply, ...decision } = value
     if (!isDecision(decision, request.context, false, true)) return false
-    if (decision.intent === 'chat') return isConversationalReply(reply)
-    if (decision.intent === 'clarify') return reply === null || isConversationalReply(reply)
+    if (decision.intent === 'chat') return isConversationalReply(reply, 'chat')
+    if (decision.intent === 'clarify') return reply === null || isConversationalReply(reply, decision.needs ?? 'request')
     return reply === null
   }
   const { version: _version, request_id: _id, ...decision } = value

@@ -37,7 +37,7 @@ Abre Nexo, selecciona la burbuja **Asistente de pagos** y pregunta «¿Qué teng
 
 Los ejemplos son estáticos; las fechas efectivas se calculan con el calendario de Nexo. Prueba también «Paga todo ahora»: el resultado debe ser `unsupported`. Si el modelo falla, el webhook devuelve un error; Nexo no reenvía el mensaje ni aplica acciones automáticamente.
 
-La v2 añade `context.history` con hasta seis mensajes de la sesión, redactados para no enviar nombres del registro ni importes calculados por Nexo. Los seguimientos usan tanto ese historial como `context.previous`. n8n solo devuelve `reply` con texto para saludos o aclaraciones; los cálculos y las acciones siguen en Nexo. La conversación se reinicia al recargar, cerrar sesión o cambiar de empresa.
+La v2 añade `context.history` con hasta seis mensajes de la sesión, redactados para no enviar nombres del registro ni importes calculados por Nexo. Los seguimientos usan tanto ese historial como `context.previous`. La IA interpreta el mensaje libre, y n8n devuelve `reply` solo para saludos o aclaraciones de un catálogo seguro. Así, el modelo no puede presentar un saldo o un pago realizado como un hecho. Los cálculos y las acciones siguen en Nexo. La conversación se reinicia al recargar, cerrar sesión o cambiar de empresa.
 
 El workflow no guarda datos de ejecuciones. Aun así, en modo **Test** el editor puede mostrar lo recibido en pantalla mientras escucha. No pegues correos, direcciones de pago, claves ni datos reales en el chat.
 
