@@ -5,6 +5,8 @@ import { Card } from '@/components/ui/card'
 import { Panel } from '@/components/panel'
 import { displayAmount, displayDate } from '@/lib/presentation'
 import { stateLabel, type CommitmentInput, type Overview, type Project } from '@/lib/model'
+import type { LocalBackend } from '@/lib/local-supabase'
+import { DestinationCheck } from './destination-check'
 
 export type Mutate = <T>(name: string, args: Record<string, unknown>) => Promise<T>
 
@@ -135,9 +137,13 @@ function amountSummary(rows: Array<{ amount: string; currency: string }>) {
   )).join(' · ') || '—'
 }
 
-export function Projects({ data, route, mutate }: { data: Overview; route: string; mutate?: Mutate }) {
+export function Projects({ data, route, mutate, readBelo }: {
+  data: Overview; route: string; mutate?: Mutate; readBelo?: LocalBackend['readBelo']
+}) {
   const [filter, setFilter] = useState('all')
   const [personOpen, setPersonOpen] = useState(false)
+  const [checkingId, setCheckingId] = useState<string | null>(null)
+  const selectedPerson = data.collaborators.find(person => person.id === checkingId)
   const project = data.projects.find(entry => entry.id === route.split('/')[2])
   if (route === '/proyectos/nuevo' || (project && route.endsWith('/agregar'))) {
     return <ProjectForm key={route} project={project} data={data} mutate={mutate} />
@@ -148,11 +154,20 @@ export function Projects({ data, route, mutate }: { data: Overview; route: strin
       <Button disabled={!mutate} onClick={() => setPersonOpen(true)}><Plus aria-hidden="true" /> Nuevo colaborador</Button></div>
     <Card className="surface list-surface">{data.collaborators.length === 0 ? <div className="empty-block">Todavía no hay colaboradores registrados.</div> :
       <ul className="line-items">{data.collaborators.map(person => <li key={person.id}>
-        <span><strong>{person.name}</strong><small>{person.country} · {person.destination}</small></span><span className="line-right">{person.currency}</span>
+        <span><strong>{person.name}</strong><small>{person.country} · {person.destination}</small></span>
+        <span className="line-right">{person.currency}
+          {readBelo && data.role === 'admin' && <Button type="button" variant="outline" size="sm"
+            aria-label={'Validar destino de ' + person.name} onClick={() => setCheckingId(person.id)}>Validar destino</Button>}
+        </span>
       </li>)}</ul>}</Card>
     <Panel title="Nuevo colaborador" description="Solo se guardará una terminación ficticia." open={personOpen} onClose={() => setPersonOpen(false)}>
       <CollaboratorForm mutate={mutate} onSaved={() => setPersonOpen(false)} />
     </Panel>
+    {readBelo && data.role === 'admin' && <Panel title="Validar destino"
+      description="Comprueba la compatibilidad de una ruta sin guardar el destino, cotizar ni enviar fondos."
+      open={Boolean(selectedPerson)} onClose={() => setCheckingId(null)}>
+      {selectedPerson && <DestinationCheck key={selectedPerson.id} person={selectedPerson} companyId={data.company.id} read={readBelo} />}
+    </Panel>}
   </>
   if (project) {
     const rows = data.commitments.filter(row => row.project_id === project.id)

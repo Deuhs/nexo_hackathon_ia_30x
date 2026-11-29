@@ -126,6 +126,7 @@ export function App() {
     return result
   } : undefined
   const adminMutate = data?.role === 'admin' ? mutate : undefined
+  const readBelo = import.meta.env.VITE_BELO_READ === 'true' ? backend?.readBelo : undefined
 
   const baseCurrency = data?.company.base_currency ?? 'USDC'
   const funds = data?.funds.find(fund => fund.currency === baseCurrency)
@@ -158,10 +159,11 @@ export function App() {
       : <Suspense fallback={<p role="status" className="notice">Cargando vista…</p>}>
         {view === '/' && <Home snapshot={snapshot} loading={pending || demoState === 'loading'} onDeposit={openDeposit}
           onCutoff={adminMutate ? date => { void adminMutate('nexo_set_cutoff', { p_cutoff: date }).catch(failure => setError(errorText(failure))) } : undefined} />}
-        {view.startsWith('/proyectos') && <Projects data={data} route={view} mutate={adminMutate} />}
+        {view.startsWith('/proyectos') && <Projects data={data} route={view} mutate={adminMutate}
+          readBelo={adminMutate ? readBelo : undefined} />}
         {view.startsWith('/pagos') && <Payments data={data} route={view} mutate={mutate} unknown={unknown} />}
         {view.startsWith('/fondos') && <Funds data={data} route={view} unknown={unknown} onDeposit={openDeposit} onRefresh={backend ? refresh : undefined} focusHistory={route.endsWith('#movimientos')} mutate={adminMutate}
-          readBelo={import.meta.env.VITE_BELO_READ === 'true' ? backend?.readBelo : undefined} />}
+          readBelo={readBelo} />}
         {view !== '/' && !/^\/(proyectos|pagos|fondos)(\/|$)/.test(view) && <><h1>Página no encontrada</h1><a className="inline-link" href="#/">Volver a Inicio</a></>}
       </Suspense>}
       <Panel title={panel === 'deposit' ? 'Datos de depósito' : 'Ayuda de Nexo'}

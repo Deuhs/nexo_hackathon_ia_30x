@@ -49,6 +49,16 @@ describe('lecturas por empresa del adaptador de belo', () => {
     expect(await res.json()).toEqual({ source: 'belo', status: 'available', deposits: [{ currency: 'COLt', network: 'BASE', address: 'fixture-only' }] })
   })
 
+  it('reserva la validación de destinos a administradores sin llamar al proveedor para un miembro', async () => {
+    const member = setup('member')
+    const response = await member.handle(request('validate-route', {
+      currency: 'COLt', network: 'ARBITRUM_ONE', amount: '7', destination: '0x' + 'a'.repeat(40),
+    }))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({ source: 'belo', status: 'denied' })
+    expect(member.call).not.toHaveBeenCalled()
+  })
+
   it('no llama al MCP con origen, sesión o acción no autorizados', async () => {
     const fakeOrigin = setup()
     expect((await fakeOrigin.handle(request('balances', {}, { origin: 'https://other.invalid' }))).status).toBe(403)
@@ -68,11 +78,27 @@ describe('lecturas por empresa del adaptador de belo', () => {
     expect(await res.json()).toEqual({ source: 'belo', status: 'unavailable' })
   })
 
+  it('no reenvía ni devuelve el destino si falla la consulta al proveedor', async () => {
+    const { handle, call } = setup()
+    const destination = '0x' + 'a'.repeat(40)
+    call.mockRejectedValueOnce(new Error(destination))
+    const response = await handle(request('validate-route', {
+      currency: 'COLt', network: 'ARBITRUM_ONE', amount: '7', destination,
+    }))
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ source: 'belo', status: 'unavailable' })
+    expect(call.mock.calls).toEqual([['belo_get_balances', {}]])
+  })
+
   it('valida precisión, destino, red, límites y cobertura de la comisión sin crear una cotización', async () => {
     const { handle, call } = setup()
     const input = { currency: 'COLt', network: 'ARBITRUM_ONE', destination: `0x${'a'.repeat(40)}`, amount: '123' }
     const valid = await handle(request('validate-route', input))
     expect(await valid.json()).toEqual({ source: 'belo', status: 'available', eligible: true, fee: '0', min: '1', max: '50000' })
+    expect(call.mock.calls).toEqual([
+      ['belo_get_balances', {}],
+      ['belo_get_transfer_networks', { currency: 'COLt' }],
+    ])
     for (const patch of [{ network: 'BASE' }, { destination: 'not-an-address' }, { amount: '1.1' }, { amount: '50001' }, { amount: '42001' }]) {
       const res = await handle(request('validate-route', { ...input, ...patch }))
       expect(await res.json()).toMatchObject({ eligible: false })

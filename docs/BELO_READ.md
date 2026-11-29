@@ -18,9 +18,9 @@ La aplicación conserva el presupuesto y las aprobaciones en el simulador. El pa
 
 ## Qué valida
 
-- Los miembros solo pueden consultar su propia empresa; los datos de depósito requieren rol de administrador.
+- Los miembros solo pueden consultar los saldos de su propia empresa; los datos de depósito y la validación de destinos requieren rol de administrador.
 - Los saldos conservan los importes decimales y el código del proveedor, incluido `COLt`. La precisión de la cuenta no representa los decimales del contrato en cadena.
-- La comprobación de una ruta compara la moneda, la red, el formato del destino, los límites y la comisión con el saldo consultado. No certifica la titularidad del destino ni autoriza un pago.
+- En **Proyectos → Colaboradores → Validar destino**, el administrador puede comprobar Base, Arbitrum One o BeloTag para la moneda del colaborador. La función compara el formato, los límites y la comisión con el saldo leído. La dirección se borra del formulario al enviar, no se guarda ni se transmite a belo. No certifica titularidad ni autoriza un pago.
 - Un error de lectura muestra **No disponible**. No se usan saldos ficticios como sustituto.
 - El precio público de referencia para COLt/ARS se consulta sin credenciales y nunca se usa para confirmar un pago. El rendimiento se ilustra con el saldo consultado y la tasa anual informada (cálculo simple sobre 365 días, redondeado hacia abajo); no se suma al saldo libre.
 

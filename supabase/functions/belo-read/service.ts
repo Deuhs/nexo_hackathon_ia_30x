@@ -93,7 +93,7 @@ export function createBeloReadHandler(options: Options) {
         companyId.toLowerCase() !== options.companyId.toLowerCase()) return reply(403, { status: 'denied' })
     try {
       const access = await options.authorize(companyId, auth)
-      if (!access || (action === 'deposits' && access !== 'admin')) return reply(403, { status: 'denied' })
+      if (!access || (action !== 'balances' && access !== 'admin')) return reply(403, { status: 'denied' })
       if (action === 'balances') {
         return reply(200, { status: 'available', balances: normalizeBalances(await options.call('belo_get_balances', {})) })
       }

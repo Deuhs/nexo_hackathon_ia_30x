@@ -7,6 +7,9 @@ export type BeloBalances = { source: 'belo'; status: 'available'; balances: Arra
 export type BeloDeposits = { source: 'belo'; status: 'available'; deposits: Array<{
   currency: string; network: string; address: string
 }> }
+export type BeloRouteValidation = { source: 'belo'; status: 'available' } & (
+  { eligible: true; fee: string; min: string; max: string } | { eligible: false; reason: string }
+)
 
 function clientSettings() {
   const raw = import.meta.env.VITE_SUPABASE_URL
@@ -48,8 +51,9 @@ function createLocalBackend() {
     }
     return call<Overview>('nexo_overview', { p_company_id: id })
   }
-  async function readBelo<T extends BeloBalances | BeloDeposits>(companyId: string, input:
-    { action: 'balances' } | { action: 'deposits'; currency: string }) {
+  async function readBelo<T extends BeloBalances | BeloDeposits | BeloRouteValidation>(companyId: string, input:
+    { action: 'balances' } | { action: 'deposits'; currency: string } |
+    { action: 'validate-route'; currency: string; network: string; destination: string; amount: string }) {
     const { data, error } = await client.functions.invoke<T>('belo-read', { body: { ...input, companyId } })
     if (error || data?.source !== 'belo' || data.status !== 'available') throw new Error('No disponible')
     return data

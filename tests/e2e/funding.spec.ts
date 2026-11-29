@@ -8,6 +8,8 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
   const token = [encode({ alg: 'HS256', typ: 'JWT' }), encode({ sub: user.id, role: user.role, exp: expires }), 'fixture'].join('.')
   let preference: string | null = null
   let beloAvailable = true
+  let routeChecks = 0
+  const sampleAddress = '0x' + 'd'.repeat(40)
   await page.route('https://api.belo.app/public/price', route => {
     expect(route.request().headers().authorization).toBeUndefined()
     return route.fulfill({ headers: { 'access-control-allow-origin': '*' },
@@ -41,6 +43,13 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
         if (body.action === 'balances') json = { source: 'belo', status: 'available', balances: [
           { currency: 'COLt', available: '123', decimals: 0, annualRatePercent: null },
         ] }
+        else if (body.action === 'validate-route') {
+          expect(body).toMatchObject({ currency: 'USDC', destination: sampleAddress, amount: '25' })
+          routeChecks++
+          json = body.network === 'BASE'
+            ? { source: 'belo', status: 'available', eligible: true, fee: '0', min: '1', max: '500' }
+            : { source: 'belo', status: 'available', eligible: false, reason: 'network' }
+        }
         else {
           expect(body).toMatchObject({ action: 'deposits', currency: 'COLt' })
           json = { source: 'belo', status: 'available', deposits: [{ currency: 'COLt', network: 'BASE', address: 'solo-prueba-no-utilizable' }] }
@@ -81,4 +90,34 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
   await belo.getByRole('button', { name: 'Consultar precio de referencia' }).click()
   await expect(belo.getByText('No es una cotización aprobable.', { exact: false })).toBeVisible()
   await expect(belo.getByText('Compra: 1,3 ARS', { exact: false })).toBeVisible()
+  beloAvailable = true
+  await page.goto('/#/proyectos/colaboradores')
+  await page.getByRole('button', { name: 'Validar destino de Alicia Mora' }).click()
+  const validation = page.getByRole('dialog', { name: 'Validar destino' })
+  const address = validation.getByLabel('Dirección o BeloTag')
+  const network = validation.getByLabel('Red o ruta')
+  await network.selectOption('BASE')
+  await address.fill(sampleAddress)
+  await validation.getByLabel('Importe de prueba').fill('25')
+  await validation.getByRole('button', { name: 'Comprobar destino' }).click()
+  await expect(validation.getByText('Ruta disponible para revisión.', { exact: false })).toBeVisible()
+  await expect(address).toHaveValue('')
+  await expect(validation.getByText(sampleAddress, { exact: true })).toHaveCount(0)
+  expect(routeChecks).toBe(1)
+  await network.selectOption('ARBITRUM_ONE')
+  await address.fill(sampleAddress)
+  await validation.getByLabel('Importe de prueba').fill('25')
+  await validation.getByRole('button', { name: 'Comprobar destino' }).click()
+  await expect(validation.getByText('No hay una ruta habilitada.', { exact: false })).toBeVisible()
+  expect(routeChecks).toBe(2)
+  beloAvailable = false
+  await network.selectOption('BASE')
+  await address.fill(sampleAddress)
+  await validation.getByLabel('Importe de prueba').fill('25')
+  await validation.getByRole('button', { name: 'Comprobar destino' }).click()
+  await expect(validation.getByText('No disponible. No se validó el destino.')).toBeVisible()
+  await expect(address).toHaveValue('')
+  expect(routeChecks).toBe(2)
+  await validation.getByRole('button', { name: 'Cerrar panel' }).click()
+  await expect(page.getByText('Demo ••74', { exact: false })).toBeVisible()
 })
