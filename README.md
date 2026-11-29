@@ -13,6 +13,8 @@ Nexo ayuda a empresas a organizar pagos a freelancers por proyecto o período y 
 
 Para usar las mismas pantallas con autenticación, roles y almacenamiento en servidor, configure [Supabase local](docs/LOCAL.md). La [lectura opcional de belo](docs/BELO_READ.md) no acredita recargas ni ejecuta pagos.
 
+La burbuja **Asistente de pagos** admite consultas en lenguaje natural con el [workflow de n8n](integrations/n8n/README.md). Sin n8n, la preparación manual sigue disponible.
+
 ## Flujo objetivo con el proveedor
 
 1. La empresa conecta su cuenta de belo, consulta su saldo y obtiene los datos para depositar fondos.
