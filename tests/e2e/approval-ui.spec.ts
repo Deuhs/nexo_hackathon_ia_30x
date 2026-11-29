@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { demo, type Operation, type Overview } from '../../src/lib/model'
 
-for (const scenario of ['ready', 'expired', 'shortfall'] as const) {
+for (const scenario of ['ready', 'expired', 'shortfall', 'uncertain'] as const) {
 test(scenario === 'expired' ? 'no envía una cotización vencida' : scenario === 'shortfall'
   ? 'bloquea 650 USDC cuando faltan 50 para el corte'
+  : scenario === 'uncertain' ? 'concilia la misma operación sin reenviar y conserva el comprobante al recargar'
   : 'confirma por teclado y solo muestra Realizado después de la respuesta simulada', async ({ page }) => {
   const user = { id: 'admin-browser-fixture', aud: 'authenticated', role: 'authenticated', email: 'admin@nexo.example', created_at: '2026-11-27T00:00:00Z' }
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
@@ -20,6 +21,7 @@ test(scenario === 'expired' ? 'no envía una cotización vencida' : scenario ===
   } as const
   let operation: Operation | undefined
   let confirmCalls = 0
+  let reconcileCalls = 0
   let releaseResponse: () => void = () => {}
   const responseGate = new Promise<void>(resolve => { releaseResponse = resolve })
   const responseHeaders = {
@@ -44,9 +46,16 @@ test(scenario === 'expired' ? 'no envía una cotización vencida' : scenario ===
       await responseGate
       operation = {
         id: 'browser-operation', proposal_id: proposal.id, commitment_id: proposal.commitment_id,
-        approved_by: user.id, approved_at: new Date().toISOString(), state: 'realized', reference: 'DEMO-BROWSER',
+        approved_by: user.id, approved_at: new Date().toISOString(),
+        state: scenario === 'uncertain' ? 'reconciling' : 'realized',
+        reference: scenario === 'uncertain' ? null : 'DEMO-BROWSER',
         terms: proposal.terms,
       }
+      json = operation
+    } else if (path === '/rest/v1/rpc/nexo_reconcile' && scenario === 'uncertain' && operation) {
+      expect(request.postDataJSON()).toEqual({ p_company_id: demo.company.id, p_operation_id: operation.id })
+      reconcileCalls++
+      if (reconcileCalls === 2) operation = { ...operation, state: 'realized', reference: 'DEMO-RECONCILED' }
       json = operation
     } else return route.fulfill({ status: 404, headers: responseHeaders, json: { message: 'Unknown test route' } })
     return route.fulfill({ headers: responseHeaders, json })
@@ -59,7 +68,7 @@ test(scenario === 'expired' ? 'no envía una cotización vencida' : scenario ===
   await page.getByRole('link', { name: 'Aprobaciones', exact: true }).click()
   await page.getByRole('link', { name: 'Alicia Mora' }).click()
   const approve = page.getByRole('button', { name: 'Aprobar pago' })
-  if (scenario !== 'ready') {
+  if (scenario === 'expired' || scenario === 'shortfall') {
     await expect(page.getByText(scenario === 'expired' ? 'La cotización venció.' : 'Faltan 50 USDC', { exact: false })).toBeVisible()
     await expect(approve).toBeDisabled()
     expect(confirmCalls).toBe(0)
@@ -83,6 +92,23 @@ test(scenario === 'expired' ? 'no envía una cotización vencida' : scenario ===
     releaseResponse()
   }
   await expect(dialog).toBeHidden()
+  if (scenario === 'uncertain') {
+    await expect(page.getByText('En conciliación', { exact: true }).first()).toBeVisible()
+    await expect(approve).toHaveCount(0)
+    await page.getByRole('link', { name: 'Ver movimiento', exact: true }).click()
+    const movement = page.getByRole('dialog', { name: 'Detalle de movimiento' })
+    await expect(movement.getByText('Sin referencia confirmada')).toBeVisible()
+    await movement.getByRole('button', { name: 'Consultar resultado simulado' }).click()
+    await expect(movement.getByText(/El importe sigue protegido/)).toBeVisible()
+    expect(confirmCalls).toBe(1)
+    await movement.getByRole('button', { name: 'Consultar resultado simulado' }).click()
+    await expect(movement.getByText('DEMO-RECONCILED')).toBeVisible()
+    await page.reload()
+    await expect(movement.getByText('DEMO-RECONCILED')).toBeVisible()
+    expect(confirmCalls).toBe(1)
+    expect(reconcileCalls).toBe(2)
+    return
+  }
   await expect(page.getByText('Realizado', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Ver movimiento y comprobante' }).click()
   await expect(page.getByRole('dialog', { name: 'Detalle de movimiento' }).getByText('DEMO-BROWSER', { exact: true })).toBeVisible()
