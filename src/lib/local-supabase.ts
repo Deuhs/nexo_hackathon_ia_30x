@@ -1,6 +1,13 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Overview } from './model'
 
+export type BeloBalances = { source: 'belo'; status: 'available'; balances: Array<{
+  currency: string; available: string; decimals: number; annualRatePercent: string | null
+}> }
+export type BeloDeposits = { source: 'belo'; status: 'available'; deposits: Array<{
+  currency: string; network: string; address: string
+}> }
+
 function clientSettings() {
   const raw = import.meta.env.VITE_SUPABASE_URL
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -41,7 +48,13 @@ function createLocalBackend() {
     }
     return call<Overview>('nexo_overview', { p_company_id: id })
   }
-  return { auth: client.auth, overview, call }
+  async function readBelo<T extends BeloBalances | BeloDeposits>(companyId: string, input:
+    { action: 'balances' } | { action: 'deposits'; currency: string }) {
+    const { data, error } = await client.functions.invoke<T>('belo-read', { body: { ...input, companyId } })
+    if (error || data?.source !== 'belo' || data.status !== 'available') throw new Error('No disponible')
+    return data
+  }
+  return { auth: client.auth, overview, call, readBelo }
 }
 let cachedBackend: ReturnType<typeof createLocalBackend>
 export function connectLocal() {

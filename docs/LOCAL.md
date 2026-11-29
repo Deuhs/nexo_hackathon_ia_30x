@@ -54,6 +54,8 @@ consultar Movimientos no reenvía el pago.
 
 ## Verificación
 
+El panel opcional de solo lectura se configura por separado en [Consultar belo](BELO_READ.md).
+
 | Comando | Qué comprueba |
 |---|---|
 | `npm run typecheck` | Contratos TypeScript. |

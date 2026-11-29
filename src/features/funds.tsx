@@ -6,9 +6,12 @@ import { Panel } from '@/components/panel'
 import { stateLabel, type Operation, type Overview } from '@/lib/model'
 import { formatMoney } from './payments'
 import type { Mutate } from './projects'
+import type { LocalBackend } from '@/lib/local-supabase'
+import { BeloFunding } from './belo-funding'
 
-export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory, mutate }: {
+export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory, mutate, readBelo }: {
   data: Overview; route: string; unknown: boolean; onDeposit: () => void; onRefresh?: () => void; focusHistory?: boolean; mutate?: Mutate
+  readBelo?: LocalBackend['readBelo']
 }) {
   const operation = data.operations.find(item => item.id === route.split('/')[2])
   const [copied, setCopied] = useState('')
@@ -88,6 +91,9 @@ export function Funds({ data, route, unknown, onDeposit, onRefresh, focusHistory
       </Card>
       <Card className="surface"><h2>Rendimiento</h2><p>Sin estimación. No hay una tasa verificable en la demostración.</p></Card>
     </div>
+    {readBelo && (unknown ? <Card className="surface"><h2>Cuenta de belo</h2><p>No disponible</p></Card> :
+      <BeloFunding key={data.company.id + ':' + data.role} companyId={data.company.id} today={data.today} cutoff={data.company.cutoff}
+        canDeposit={data.role === 'admin'} read={readBelo} />)}
     <section ref={history} className="history-block" aria-labelledby="history-title">
       <div className="section-heading"><h2 id="history-title">Movimientos</h2>{onRefresh && <Button variant="outline" onClick={onRefresh}>Actualizar</Button>}</div>
       <Card className="surface list-surface">{data.operations.length === 0

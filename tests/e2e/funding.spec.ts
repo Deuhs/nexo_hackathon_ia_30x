@@ -7,6 +7,12 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
   const expires = Math.floor(Date.now() / 1000) + 3600
   const token = [encode({ alg: 'HS256', typ: 'JWT' }), encode({ sub: user.id, role: user.role, exp: expires }), 'fixture'].join('.')
   let preference: string | null = null
+  let beloAvailable = true
+  await page.route('https://api.belo.app/public/price', route => {
+    expect(route.request().headers().authorization).toBeUndefined()
+    return route.fulfill({ headers: { 'access-control-allow-origin': '*' },
+      json: [{ pairCode: 'COLt/ARS', bid: '1.25', ask: '1.3' }] })
+  })
   const headers = {
     'access-control-allow-origin': 'http://127.0.0.1:5183',
     'access-control-allow-methods': 'GET, POST, OPTIONS',
@@ -28,6 +34,19 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
       case '/rest/v1/rpc/nexo_set_base_currency':
         expect(req.postDataJSON()).toEqual({ p_company_id: demo.company.id, p_currency: 'EUR' })
         preference = 'EUR'; json = null; break
+      case '/functions/v1/belo-read': {
+        const body = req.postDataJSON()
+        expect(body.companyId).toBe(demo.company.id)
+        if (!beloAvailable) return route.fulfill({ status: 503, headers, json: { source: 'belo', status: 'unavailable' } })
+        if (body.action === 'balances') json = { source: 'belo', status: 'available', balances: [
+          { currency: 'COLt', available: '123', decimals: 0, annualRatePercent: null },
+        ] }
+        else {
+          expect(body).toMatchObject({ action: 'deposits', currency: 'COLt' })
+          json = { source: 'belo', status: 'available', deposits: [{ currency: 'COLt', network: 'BASE', address: 'solo-prueba-no-utilizable' }] }
+        }
+        break
+      }
       default: return route.fulfill({ status: 404, headers, json: { message: 'Unknown test route' } })
     }
     return route.fulfill({ headers, json })
@@ -48,4 +67,18 @@ test('guarda la moneda de presentación y mantiene los saldos separados', async 
   await expect(currency).toHaveValue('EUR')
   await page.getByRole('link', { name: 'Inicio', exact: true }).click()
   await expect(page.getByTestId('free-balance')).toHaveText('20 EUR')
+  await page.getByRole('link', { name: 'Fondos', exact: true }).click()
+  const belo = page.getByRole('region', { name: 'Cuenta de belo' })
+  await belo.getByRole('button', { name: 'Consultar belo' }).click()
+  await expect(belo.getByText('123 COLt', { exact: true })).toBeVisible()
+  await belo.getByRole('button', { name: 'Ver datos de depósito de COLt' }).click()
+  await expect(belo.getByText('solo-prueba-no-utilizable')).toBeVisible()
+  beloAvailable = false
+  await belo.getByRole('button', { name: 'Consultar belo' }).click()
+  await expect(belo.getByText('No disponible', { exact: true })).toBeVisible()
+  await expect(belo.getByText('123 COLt', { exact: true })).toHaveCount(0)
+  await expect(belo.getByText('solo-prueba-no-utilizable')).toHaveCount(0)
+  await belo.getByRole('button', { name: 'Consultar precio de referencia' }).click()
+  await expect(belo.getByText('No es una cotización aprobable.', { exact: false })).toBeVisible()
+  await expect(belo.getByText('Compra: 1,3 ARS', { exact: false })).toBeVisible()
 })
