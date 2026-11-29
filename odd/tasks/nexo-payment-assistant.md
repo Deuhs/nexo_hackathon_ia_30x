@@ -13,7 +13,7 @@ Runners: Vitest, Playwright, local webhook stub, build. Forecast: 1,000–1,500 
 ## Tasks
 
 - [ ] T1 · S2/S3/S5 · inline, first: focused RED (missing relay), GREEN (6 tests) and typecheck. Risk 2/5; runtime verification pending.
-- [ ] T2 · S2 · inline: reuse payment estimates without creating proposals, across both SQL backends. Risk 2/3.
+- [ ] T2 · S2 · inline: missing preview RED, then 26 payment and browser-ledger tests GREEN. Risk 2/3; independent check pending.
 - [ ] T3 · S1/S2/S5 · inline: global assistant panel and manual preparation seam. Depends on T1/T2.
 - [ ] T4 · S3/S4 · inline: importable workflow, fixtures, runbook and final integration checks. Depends on T1/T3.
 
@@ -21,3 +21,4 @@ Runners: Vitest, Playwright, local webhook stub, build. Forecast: 1,000–1,500 
 
 - L1: “Please implement the plan.” The approved plan includes the bubble, webhook JSON, full importable workflow and web runtime. The supplied webhook is for test mode only; this implementation uses a stub instead of accessing it. Preserve `.atl/` and existing local data. RDD is off (global setting); Engram reports the resolved project is not backed by known context.
 - L2: «quiero que todo me lo digas es en español, siempre en español todo.» User-facing output, UI, prompt, and workflow documentation are in Spanish.
+- L3: Relay/contract and startup candidate `07516e2`. Payment preview puts the existing terms calculation behind a new read-only member-scoped RPC. The existing proposal/approval API still uses the active cutoff; the new API can also inspect a later cutoff without applying it.

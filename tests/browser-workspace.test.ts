@@ -49,6 +49,10 @@ it('usa el presupuesto SQL entre recarga, proyecto, cotización y comprobante de
     expect((await client.overview()).funds[0]).toEqual({ currency: 'USDC', balance: '1000', reserved: '505', free: '495' })
 
     const commitment = initial.commitments.find(item => item.receive_currency === 'COP')!
+    const estimate = await call('nexo_assistant_preview', { p_commitment_id: commitment.id, p_protect_through: null })
+    expect(estimate).toMatchObject({ debit: '101', receive: '400000', receive_currency: 'COP' })
+    expect(estimate).not.toHaveProperty('destination')
+    expect((await client.overview()).proposals).toHaveLength(0)
     const quote = await call<Proposal>('nexo_prepare', { p_commitment_id: commitment.id })
     expect(quote.terms).toMatchObject({ debit: '101', receive: '400000', receive_currency: 'COP' })
     const receipt = await call<Operation>('nexo_confirm', { p_proposal_id: quote.id })

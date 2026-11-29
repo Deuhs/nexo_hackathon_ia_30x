@@ -96,6 +96,32 @@ afterEach(async () => { await db?.exec('rollback') })
 afterAll(async () => { await db?.close() })
 
 describe('presupuesto y ejecución simulada de Nexo', () => {
+  it('previsualiza un solo pago con el corte sugerido, sin persistir datos ni mostrar destinos', async () => {
+    await change("update public.companies set cutoff='2026-11-25' where id='" + company + "'")
+    const preview = async (cutoff: string | null) => (await db.query<{ item: Record<string, unknown> }>(
+      'select public.nexo_assistant_preview($1,$2,$3) as item', [company, payment, cutoff])).rows[0]!.item
+    const overview = () => db.query('select public.nexo_overview($1)', [company])
+    const before = await overview()
+    expect(await preview(null)).toMatchObject({ cutoff: '2026-11-25', protected: '0', free_after: '700' })
+    const next = await preview('2026-11-27')
+    expect(next).toMatchObject({ cutoff: '2026-11-27', debit: '300', balance_after: '700', protected: '400', free_after: '300', eligible: true })
+    expect(next).not.toHaveProperty('destination')
+    expect(next).not.toHaveProperty('recipient')
+    expect(await overview()).toEqual(before)
+    await change("update public.commitments set amount=650 where id='" + payment + "'")
+    expect(await preview('2026-11-27')).toMatchObject({ shortfall: '50', free_after: '-50', eligible: false })
+    expect(await counts()).toBe(0)
+  })
+
+  it('solo permite consultar la vista previa a miembros de la empresa', async () => {
+    const preview = (id = payment) => db.query('select public.nexo_assistant_preview($1,$2,$3) as item', [company, id, null])
+    await identity(editor)
+    expect((await preview()).rows).toMatchObject([{ item: { free_after: '300' } }])
+    expect((await preview('00000000-0000-0000-0000-000000000088')).rows).toEqual([{ item: null }])
+    await identity(outsider)
+    await expect(preview()).rejects.toThrow('Permiso insuficiente')
+  })
+
   it('acredita una recarga local de 1.000 USDC solo al confirmarla y una sola vez', async () => {
     const id = '00000000-0000-0000-0000-000000000060'
     const deposit = (confirm: boolean) => db.query<{ item: { status: string } }>(

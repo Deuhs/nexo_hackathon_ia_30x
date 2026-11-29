@@ -12,6 +12,7 @@ const signatures = {
   nexo_demo_deposit: [['p_deposit_id', 'uuid'], ['p_confirm', 'boolean']],
   nexo_record_usdc_deposit: [['p_deposit_id', 'uuid'], ['p_amount', 'text'], ['p_confirm', 'boolean']],
   nexo_prepare: [['p_commitment_id', 'uuid']],
+  nexo_assistant_preview: [['p_commitment_id', 'uuid'], ['p_protect_through', 'date']],
   nexo_confirm: [['p_proposal_id', 'uuid']],
   nexo_reconcile: [['p_operation_id', 'uuid']],
   nexo_decide: [['p_proposal_id', 'uuid'], ['p_decision', 'text']],
