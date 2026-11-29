@@ -140,4 +140,27 @@ test('Auth, aislamiento, presupuesto, concurrencia y conciliación en Supabase l
     assert.deepEqual(first, second)
     assert.equal(BigInt(balance(await overview(retry))), starting + 1000n)
   })
+
+  await t.test('persiste un pago en BRL con débito USDC y no permite confirmarlo dos veces', async () => {
+    const starting = BigInt(balance(await overview(admin)))
+    const person = await rpc(admin, company, 'nexo_add_collaborator', {
+      p_name: 'Bruna · prueba', p_country: 'BR', p_currency: 'BRL', p_demo_suffix: '81',
+    })
+    const payroll = await rpc(admin, company, 'nexo_add_project', {
+      p_name: 'Nómina local de prueba', p_kind: 'payroll', p_period: '2099-12',
+      p_commitments: [{ collaborator_id: person, concept: 'Importe acordado', due_date: '2099-12-27',
+        currency: 'USDC', amount: '102', receive_currency: 'BRL', receive_amount: '500' }],
+    })
+    const id = (await overview(admin)).commitments.find(row => row.project_id === payroll).id
+    const quote = await prepare(member, company, id)
+    assert.equal(quote.state, 'ready')
+    assert.equal(quote.terms.receive, '500')
+    assert.equal(quote.terms.receive_currency, 'BRL')
+    assert.equal(quote.terms.debit, '101')
+    await assert.rejects(() => confirm(member, company, quote), /Permiso insuficiente/)
+    const [first, repeated] = await Promise.all([confirm(admin, company, quote), confirm(retry, company, quote)])
+    assert.equal(first.state, 'realized')
+    assert.deepEqual(first, repeated)
+    assert.equal(BigInt(balance(await overview(retry))), starting - 101n)
+  })
 })

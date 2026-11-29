@@ -131,6 +131,84 @@ describe('presupuesto y ejecución simulada de Nexo', () => {
     }
     expect(await financialState()).toEqual(before)
   })
+
+  async function localCommitment({ country = 'CO', currency = 'COP', amount = '400000', cap = '102', payroll = false } = {}) {
+    const collaborator = (await db.query<{ id: string }>(
+      'select public.nexo_add_collaborator($1,$2,$3,$4,$5) as id', [company, 'Colaborador local', country, currency, '45'])).rows[0]!.id
+    const group = (await db.query<{ id: string }>('select public.nexo_add_project($1,$2,$3,$4,$5) as id',
+      [company, 'Grupo internacional', payroll ? 'payroll' : 'project', payroll ? '2026-11' : null,
+        JSON.stringify([{ collaborator_id: collaborator, concept: 'Importe acordado', due_date: '2026-11-27',
+          amount: cap, currency: 'USDC', receive_currency: currency, receive_amount: amount }])])).rows[0]!.id
+    const id = (await db.query<{ id: string }>('select id from public.commitments where project_id=$1', [group])).rows[0]!.id
+    return { id, collaborator }
+  }
+
+  const localQuote = async (id: string) => (await db.query<{ proposal: Proposal }>(
+    'select public.nexo_prepare($1,$2) as proposal', [company, id])).rows[0]!.proposal
+
+  it('paga exactamente en cinco monedas de destino desde USDC, no desde el tope ni desde la moneda de cobro', async () => {
+    await change(`delete from public.commitments where id = '${payment}'`)
+    const cases = [
+      ['CO', 'COP', '400000', '4000'], ['BR', 'BRL', '500', '5'], ['MX', 'MXN', '2000', '20'],
+      ['CL', 'CLP', '90000', '900'], ['AR', 'ARS', '100000', '1000'],
+    ] as const
+    const ids = []
+    for (const [index, [country, currency, amount, rate]] of cases.entries()) {
+      ids.push({ currency, amount, rate, ...(await localCommitment({ country, currency, amount, payroll: index >= 2 })) })
+    }
+    for (const { id, currency, amount, rate } of ids) {
+      const quote = await localQuote(id)
+      expect(quote).toMatchObject({ state: 'ready', terms: { currency: 'USDC', fee: '1', fee_currency: 'USDC', debit: '101',
+        receive: amount, receive_currency: currency, rate, debit_cap: '102', eligible: true } })
+      const operation = await confirm(quote)
+      expect(operation.state).toBe('realized')
+      expect(await confirm(quote)).toEqual(operation)
+    }
+    const result = await db.query<{ overview: { funds: unknown } }>('select public.nexo_overview($1) as overview', [company])
+    expect(result.rows[0]?.overview.funds).toEqual([{ currency: 'USDC', balance: '495', reserved: '400', free: '95' }])
+  })
+
+  it('bloquea un tope insuficiente o una ruta incompatible; si cambia la cotización exige revisar nuevamente', async () => {
+    const cap = await localQuote((await localCommitment({ cap: '100' })).id)
+    expect(cap).toMatchObject({ state: 'blocked', terms: { block_reason: 'cap', debit: '101' } })
+    const incompatible = await localQuote((await localCommitment({ country: 'MX' })).id)
+    expect(incompatible).toMatchObject({ state: 'blocked', terms: { block_reason: 'route', debit: null } })
+    const before = await financialState()
+    expect((await confirm(cap)).state).toBe('blocked')
+    expect((await confirm(incompatible)).state).toBe('blocked')
+    expect(await financialState()).toEqual(before)
+    const item = await localCommitment({ country: 'CL', currency: 'CLP', amount: '1', cap: '2' })
+    const quote = await localQuote(item.id)
+    expect(quote).toMatchObject({ state: 'ready', terms: { debit: '1.001112' } })
+    await db.exec('set local role anon; savepoint anonymous_approval')
+    await expect(confirm(quote)).rejects.toMatchObject({ code: '42501' })
+    await db.exec('rollback to savepoint anonymous_approval')
+    await change(`update public.collaborators set destination='Demo ••99' where id='${item.collaborator}'`)
+    expect((await confirm(quote)).state).toBe('stale')
+    const fresh = await localQuote(item.id)
+    await change(`update public.proposals set expires_at=clock_timestamp()-interval '1 second' where id='${fresh.id}'`)
+    expect((await confirm(fresh)).state).toBe('stale')
+    expect(await counts()).toBe(0)
+    await expect(localCommitment({ country: 'CL', currency: 'CLP', amount: '1.90', cap: '2' })).rejects
+      .toMatchObject({ code: '22023' })
+  })
+
+  it('concilia un pago local sobre el mismo registro y mantiene la reserva hasta tener resultado', async () => {
+    const item = await localCommitment()
+    await change(`update public.commitments set simulation='uncertain' where id='${item.id}';
+      insert into app_private.demo_resolution_schedule values ('${item.id}', 'realized', interval '0 seconds')`)
+    const quote = await localQuote(item.id)
+    const pending = await confirm(quote)
+    expect(pending.state).toBe('reconciling')
+    expect(await confirm(quote)).toEqual(pending)
+    expect((await db.query<{ total: string }>(
+      "select nexo_overview($1)->'funds'->0->>'reserved' as total", [company])).rows[0]?.total).toBe('802')
+    const result = await reconcile(pending)
+    expect(result).toMatchObject({ id: pending.id, state: 'realized', reference: 'DEMO-' + pending.id })
+    expect(await reconcile(pending)).toEqual(result)
+    expect(await counts()).toBe(1)
+    expect((await db.query<{ balance: string }>("select trim_scale(balance)::text as balance from public.funds")).rows[0]?.balance).toBe('899')
+  })
   it('aísla los destinos de prueba por empresa y rol y no expone el cifrado en la consulta', async () => {
     await db.exec(`reset role;
       insert into public.companies (id, name, time_zone, cutoff)
