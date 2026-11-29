@@ -8,6 +8,7 @@ export type Commitment = CommitmentInput & { id: string; project_id: string; sta
 export type Funds = { currency: string; balance: string; reserved: string; free: string }
 export type Terms = {
   recipient: string; destination: string; currency: string; debit: string; receive: string; fee: string;
+  receive_currency?: string; fee_currency?: string; rate?: string;
   route: string | null; cutoff: string; balance: string | null; protected: string; balance_after: string | null;
   free_after: string | null; shortfall: string | null; eligible: boolean
 }

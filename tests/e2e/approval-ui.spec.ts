@@ -1,12 +1,23 @@
 import { expect, test } from '@playwright/test'
 import { demo, type Operation, type Overview } from '../../src/lib/model'
 
-test('confirma por teclado y solo muestra Realizado después de la respuesta simulada', async ({ page }) => {
+for (const scenario of ['ready', 'expired', 'shortfall'] as const) {
+test(scenario === 'expired' ? 'no envía una cotización vencida' : scenario === 'shortfall'
+  ? 'bloquea 650 USDC cuando faltan 50 para el corte'
+  : 'confirma por teclado y solo muestra Realizado después de la respuesta simulada', async ({ page }) => {
   const user = { id: 'admin-browser-fixture', aud: 'authenticated', role: 'authenticated', email: 'admin@nexo.example', created_at: '2026-11-27T00:00:00Z' }
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
   const expiry = Math.floor(Date.now() / 1000) + 3600
   const accessToken = [encode({ alg: 'HS256', typ: 'JWT' }), encode({ sub: user.id, role: user.role, exp: expiry }), 'fixture'].join('.')
-  const proposal = demo.proposals[0]!
+  const base = demo.proposals[0]!
+  const proposal = {
+    ...base,
+    state: scenario === 'shortfall' ? 'blocked' : 'ready',
+    expires_at: new Date(Date.now() + (scenario === 'expired' ? -60_000 : 600_000)).toISOString(),
+    terms: scenario === 'shortfall' ? {
+      ...base.terms, debit: '650', receive: '650', balance_after: '350', free_after: '-50', shortfall: '50', eligible: false,
+    } : base.terms,
+  } as const
   let operation: Operation | undefined
   let confirmCalls = 0
   let releaseResponse: () => void = () => {}
@@ -26,7 +37,7 @@ test('confirma por teclado y solo muestra Realizado después de la respuesta sim
     }
     else if (path === '/rest/v1/companies') json = [{ id: demo.company.id }]
     else if (path === '/rest/v1/rpc/nexo_overview') {
-      json = { ...demo, role: 'admin', operations: operation ? [operation] : [] } satisfies Overview
+      json = { ...demo, role: 'admin', proposals: [proposal], operations: operation ? [operation] : [] } satisfies Overview
     } else if (path === '/rest/v1/rpc/nexo_confirm') {
       expect(request.postDataJSON()).toEqual({ p_company_id: demo.company.id, p_proposal_id: proposal.id })
       confirmCalls++
@@ -48,6 +59,15 @@ test('confirma por teclado y solo muestra Realizado después de la respuesta sim
   await page.getByRole('link', { name: 'Aprobaciones', exact: true }).click()
   await page.getByRole('link', { name: 'Alicia Mora' }).click()
   const approve = page.getByRole('button', { name: 'Aprobar pago' })
+  if (scenario !== 'ready') {
+    await expect(page.getByText(scenario === 'expired' ? 'La cotización venció.' : 'Faltan 50 USDC', { exact: false })).toBeVisible()
+    await expect(approve).toBeDisabled()
+    expect(confirmCalls).toBe(0)
+    return
+  }
+  await expect(page.getByText('Vencimiento', { exact: true })).toBeVisible()
+  await expect(page.locator('dl').filter({ has: page.getByText('Saldo en cuenta', { exact: true }) })).toContainText('700 USDC')
+  await expect(page.locator('dl').filter({ has: page.getByText('Saldo libre', { exact: true }) })).toContainText('300 USDC')
   await approve.focus()
   await page.keyboard.press('Enter')
   const dialog = page.getByRole('alertdialog', { name: 'Confirmar pago simulado' })
@@ -67,3 +87,4 @@ test('confirma por teclado y solo muestra Realizado después de la respuesta sim
   await page.getByRole('link', { name: 'Ver movimiento y comprobante' }).click()
   await expect(page.getByRole('dialog', { name: 'Detalle de movimiento' }).getByText('DEMO-BROWSER', { exact: true })).toBeVisible()
 })
+}

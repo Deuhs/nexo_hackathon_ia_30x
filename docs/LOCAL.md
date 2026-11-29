@@ -42,6 +42,9 @@ local sigue siendo suficiente `npm run dev`, sin Caddy.
 5. En **Preparar pagos**, prueba «Prepara los pagos de hoy y deja cubiertos los del viernes».
    El asistente filtra los pendientes y sugiere el corte; un administrador puede
    ampliarlo con una acción explícita. La instrucción no aprueba ni envía pagos.
+   «¿Qué pagos vencen mañana?» y «Revisa los pagos del viernes» solo filtran
+   vencimientos. En la revisión se indica el vencimiento y se bloquea la aprobación
+   de una propuesta vencida; la base vuelve a validarla antes de ejecutar la simulación.
 6. Para probar conciliación, elige uno de los dos compromisos **Demo de conciliación**
    en la lista completa. Confirma la simulación, abre su movimiento y pulsa
    **Consultar resultado simulado** después de cinco segundos. Un resultado realizado
